@@ -31,6 +31,7 @@ public:
 
     static constexpr int larghezzaBase = 1232, altezzaBase = 634;
     static constexpr float scalaMinima = 0.75f, scalaMassima = 2.0f;
+    static constexpr float scalaRidotta = 0.5f;       // sotto il 75 % solo se lo schermo e' troppo piccolo per contenerlo
 
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;

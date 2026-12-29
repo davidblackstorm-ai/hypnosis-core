@@ -85,6 +85,7 @@ protected:
     void disegna (juce::Graphics&, float) override;
 private:
     void handleAsyncUpdate() override;
+    void seguiVoceAccesa();                          // menu piu' alto dello spazio: la voce scelta con la tastiera resta in vista
     int zona (juce::Point<float>) const;             // -1 freccia sinistra, 0 nome, 1 freccia destra
     void mostra (const PresetManager::Risultato&);
     void chiedi (Riquadro::Contenuto, std::function<void (bool, const juce::String&)>);
@@ -96,7 +97,8 @@ private:
     std::unique_ptr<juce::FileChooser> scelta;
     juce::String nome;
     std::uint32_t revisione = 0;
-    bool modificato = false;
+    bool modificato = false, menuAperto = false;
+    juce::Component::SafePointer<juce::Component> voceVista;
     int sopra = 9;
 };
 } // namespace hypnosis

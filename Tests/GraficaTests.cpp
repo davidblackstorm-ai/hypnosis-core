@@ -10,7 +10,10 @@
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
+#include <initializer_list>
 #include <map>
+#include <optional>
+#include <set>
 
 #if JUCE_WINDOWS
  #define NOMINMAX
@@ -143,6 +146,37 @@ struct Testina : juce::AudioPlayHead
 juce::File cartellaProva() { return juce::File::getCurrentWorkingDirectory().getChildFile ("build/tmp/prova_grafica"); }
 void gira (int ms = 5) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
 
+/** Schermi finti: plugin e JUCE credono di avere questi, quelli veri del computer non si toccano.
+    Misure in punti logici dell'area utile, cioe' senza barre del sistema. Alla fine tornano quelli di prima. */
+class SchermiFinti
+{
+public:
+    struct Uno { int larga, alta; double scala; };
+    explicit SchermiFinti (std::initializer_list<Uno> nuovi) : elenco (const_cast<juce::Displays&> (juce::Desktop::getInstance().getDisplays()).displays), prima (elenco)
+    {
+        elenco.clear();
+        float x = 0.0f;
+        for (const auto& n : nuovi)
+        {
+            juce::Displays::Display d {};
+            d.isMain = elenco.isEmpty();               // il primo e' quello principale, gli altri alla sua destra
+            d.userBounds = { x, 0.0f, static_cast<float> (n.larga), static_cast<float> (n.alta) };
+            d.logicalBounds = d.userBounds.withHeight (d.userBounds.getHeight() + 25.0f);
+            d.physicalBounds = (d.logicalBounds * static_cast<float> (n.scala)).toNearestInt();
+            d.scale = n.scala;
+            d.dpi = 96.0 * n.scala;
+            elenco.add (d);
+            x += static_cast<float> (n.larga);
+        }
+    }
+    ~SchermiFinti() { elenco = prima; }
+
+private:
+    juce::Array<juce::Displays::Display>& elenco;
+    const juce::Array<juce::Displays::Display> prima;
+    JUCE_DECLARE_NON_COPYABLE (SchermiFinti)
+};
+
 /** Plugin, finestra e schermo finti. */
 struct Scena
 {
@@ -169,11 +203,18 @@ struct Scena
     }
     ~Scena() { chiudi(); p.setPlayHead (nullptr); }
 
+    /** Grandezza che sceglie il plugin da se', secondo lo schermo e quella ricordata. */
+    static constexpr int naturale = -1;
+
+    /** larga: larghezza fissata dalla prova; 0 = 1232 x 634. Cosi' posizioni e immagini non dipendono dallo schermo della macchina (E032). */
     void apri (double dpi = 1.0, int larga = 0)
     {
-        if (larga > 0)
-            p.larghezzaFinestra.store (larga);
         ed.reset (dynamic_cast<HypnosisCoreEditor*> (p.createEditor()));
+        if (larga != naturale)
+        {
+            const int w = larga > 0 ? larga : HypnosisCoreEditor::larghezzaBase;
+            ed->setSize (w, juce::roundToInt (w * 634.0 / 1232.0));
+        }
         palco = std::make_unique<Palco>();
         palco->setSize (ed->getWidth(), ed->getHeight());
         palco->addAndMakeVisible (*ed);
@@ -557,11 +598,12 @@ Esame esamina (const std::vector<tema::TestoScritto>& scritti, const juce::Image
 void testi()
 {
     titolo ("TESTI: interi, separati, almeno 16 pixel, lontani da tacche e bordi, contrasto");
-    prova (HypnosisCoreEditor::scalaMinima * limiti::scritte >= limiti::scritteRidotte && std::abs (tema::carattereMinimo - limiti::scritte) < 0.001f, "alla finestra piu' piccola le scritte misurano %.1f pixel (limite %.0f)",
+    prova (HypnosisCoreEditor::scalaMinima * limiti::scritte >= limiti::scritteRidotte && std::abs (tema::carattereMinimo - limiti::scritte) < 0.001f, "alla finestra piu' piccola di uno schermo normale le scritte misurano %.1f pixel (limite %.0f)",
            static_cast<double> (HypnosisCoreEditor::scalaMinima * limiti::scritte), static_cast<double> (limiti::scritteRidotte));
     struct Prova { const char* nome; int larga; double dpi; };
     for (const auto& v : { Prova { "75 %", 924, 1.0 }, { "100 %", 1232, 1.0 }, { "150 %", 1848, 1.0 }, { "200 %", 2464, 1.0 },
-                           { "100 % con Windows al 125 %", 1232, 1.25 }, { "100 % con Windows al 150 %", 1232, 1.5 }, { "100 % con Windows al 200 % / Retina", 1232, 2.0 } })
+                           { "100 % con Windows al 125 %", 1232, 1.25 }, { "100 % con Windows al 150 %", 1232, 1.5 }, { "100 % con Windows al 200 % / Retina", 1232, 2.0 },
+                           { "71 %, schermo 1920 x 1080 al 200 %", 874, 2.0 }, { "63 %, schermo 800 x 600", 776, 1.0 } })
     {
         Scena s (v.dpi);
         s.allarga (v.larga);
@@ -664,7 +706,8 @@ void testiSopra()
         double contrasto = 100.0;
         std::vector<tema::TestoScritto> scritti;
 
-        // Menu con un banco aperto.
+        // Menu con un banco aperto. Una finestra al 200 % sta solo su uno schermo grande; il menu piu' alto dello schermo ha la sua prova (schermiPiccoli).
+        const SchermiFinti grande { { 2560, 1400, 1.0 } };
         std::vector<tema::TestoScritto> sotto;
         tema::registroTesti = &sotto;
         s.ed->repaint();
@@ -1150,8 +1193,9 @@ void stato()
 {
     titolo ("STATO E GRANDEZZA DELLA FINESTRA");
     juce::MemoryBlock chiusa, aperta;
+    const SchermiFinti grande { { 1920, 1040, 1.0 } };
     {
-        Scena s;
+        Scena s (1.0, Scena::naturale);
         s.metti (par::tension, 0.724f); s.metti (par::cavityModel, 2.0f); s.metti (par::bypass, 1.0f);
         const int larga = s.ed->getWidth(), alta = s.ed->getHeight();
         s.p.getStateInformation (aperta);
@@ -1159,7 +1203,7 @@ void stato()
         s.p.getStateInformation (chiusa);
         const auto a = juce::String::fromUTF8 (static_cast<const char*> (aperta.getData()), static_cast<int> (aperta.getSize()));
         juce::ignoreUnused (a);
-        prova (larga == 1232 && alta == 634, "la finestra predefinita e' %d x %d", larga, alta);
+        prova (larga == 1232 && alta == 634, "la finestra predefinita su uno schermo grande e' %d x %d", larga, alta);
         s.chiudi();
     }
     {
@@ -1171,7 +1215,7 @@ void stato()
         const int cambiati = diversi (prima, s.foto(), { 0, 0, 1232, 634 }, 1.0f);
         const bool valori = std::abs (s.vale (par::tension) - 0.724f) < 1e-5f && juce::roundToInt (s.vale (par::cavityModel)) == 2 && s.vale (par::bypass) > 0.5f;
         s.chiudi();
-        s.apri();
+        s.apri (1.0, Scena::naturale);
         prova (valori && cambiati > 2000 && s.ed->getWidth() == 1601, "stato con la finestra aperta: controlli aggiornati (%d pixel); alla riapertura larga %d", cambiati, s.ed->getWidth());
     }
     {
@@ -1197,6 +1241,135 @@ void stato()
 //==================================================================================
 /** E020 - i numeri e la legenda dello spettro non devono mai essere toccati da una curva, con nessun segnale. */
 /** La trasformata della vista contro quella di JUCE, su rumore, alle tre lunghezze usate (48, 96 e 192 kHz). */
+/** La finestrella numero n fra i menu aperti (0 = il primo, 1 = il suo sottomenu). */
+juce::Component* menuAperto (juce::Component& ed, int n)
+{
+    for (auto* c : ed.getChildren())
+        if (dynamic_cast<Pezzo*> (c) == nullptr && dynamic_cast<juce::TooltipWindow*> (c) == nullptr && c->isVisible() && c->getNumChildComponents() > 3 && n-- == 0)
+            return c;
+    return nullptr;
+}
+
+/** Schermi piccoli, scalati, piu' di uno o nessuno: la finestra ci sta intera, risponde all'host, ricorda la grandezza, e il menu si percorre tutto (E032). */
+void schermiPiccoli()
+{
+    titolo ("SCHERMI: piccoli, scalati, piu' di uno, nessuno (simulati)");
+    struct Caso { const char* nome; SchermiFinti::Uno schermo; int larga; };
+    for (const auto& c : { Caso { "1024 x 768, Mac con Dock", { 1024, 665, 1.0 }, 993 }, Caso { "1366 x 768", { 1366, 728, 1.0 }, 1232 }, Caso { "1366 x 768 al 125 %", { 1093, 582, 1.25 }, 1018 },
+                           Caso { "1920 x 1080 al 200 %", { 960, 500, 2.0 }, 874 }, Caso { "800 x 600", { 800, 560, 1.0 }, 776 } })
+    {
+        const SchermiFinti finto { c.schermo };
+        Scena s (c.schermo.scala, Scena::naturale);
+        const int w = s.ed->getWidth(), h = s.ed->getHeight();
+        const bool dentro = w <= c.schermo.larga && h <= juce::roundToInt (0.9 * c.schermo.alta) + 1;      // un decimo resta alla cornice del programma
+        const bool giuste = w == c.larga && std::abs (h - w * 634.0 / 1232.0) <= 0.51;
+        // Ogni parametro cambiato dall'host si vede, nel punto dove il controllo sta davvero.
+        const float scala = s.ed->scala() * static_cast<float> (c.schermo.scala);
+        int minimo = 1000000, muti = 0;
+        juce::String chi;
+        for (const auto& v : matrice())
+        {
+            auto* k = s.controllo (v.i == par::cavityModel ? juce::String (par::voci[v.i].id) + ".1" : juce::String (par::voci[v.i].id));
+            auto& q = k->getParametro();
+            const auto a = s.foto();
+            q.setValueNotifyingHost (v.i == par::cavityModel ? 0.5f : q.getDefaultValue() > 0.5f ? 0.0f : 1.0f);
+            gira (2);
+            s.quadro (0.1);
+            const int n = diversi (a, s.foto(), k->getArea(), scala);
+            q.setValueNotifyingHost (q.getDefaultValue());
+            gira (2);
+            s.quadro (0.1);
+            const int resto = diversi (a, s.foto(), k->getArea(), scala);
+            minimo = std::min (minimo, n);
+            if (n <= 20 || resto != 0) { ++muti; chi << " " << par::voci[v.i].id; }
+        }
+        prova (dentro && giuste && muti == 0, "%-25s area utile %d x %d: finestra %d x %d (attesa larga %d), intera e in proporzione; 20 controlli seguono l'host (almeno %d pixel)%s",
+               c.nome, c.schermo.larga, c.schermo.alta, w, h, c.larga, minimo, chi.toRawUTF8());
+    }
+    {
+        // La grandezza scelta resta scritta nello stato anche se oggi lo schermo e' piccolo.
+        HypnosisCoreProcessor p (cartellaProva());
+        p.larghezzaFinestra.store (1601);
+        const auto apre = [&p] { const std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); return e->getWidth(); };
+        int piccolo = 0, dopo = 0, grande = 0, dueGrandi = 0, dueNuova = 0, nessuno = 0;
+        { const SchermiFinti f { { 1024, 665, 1.0 } }; piccolo = apre(); dopo = p.larghezzaFinestra.load(); }
+        { const SchermiFinti f { { 1920, 1040, 1.0 } }; grande = apre(); }
+        prova (piccolo == 993 && dopo == 1601 && grande == 1601, "grandezza scelta 1601: su schermo piccolo si apre larga %d e la scelta resta %d; tornando allo schermo grande %d", piccolo, dopo, grande);
+        { const SchermiFinti f { { 1093, 582, 1.25 }, { 1920, 1040, 1.0 } }; dueGrandi = apre(); p.larghezzaFinestra.store (0); dueNuova = apre(); }
+        prova (dueGrandi == 1601 && dueNuova == 1018, "portatile piu' schermo esterno: la grandezza scelta sull'esterno torna (%d); la prima volta conta quello principale (%d)", dueGrandi, dueNuova);
+        { const SchermiFinti f {}; nessuno = apre(); }
+        prova (nessuno == 1232, "nessuno schermo collegato: si apre lo stesso, larga %d", nessuno);
+        gira();
+    }
+    // Menu piu' alto dello schermo: con la rotella ogni voce si vede intera.
+    for (const int alta : { 665, 300 })
+    {
+        const SchermiFinti finto { { 1024, alta, 1.0 } };
+        Scena s (1.0, 2464);
+        s.vista<BarraPreset>()->apriMenu();
+        auto* m = menuAperto (*s.ed, 0);
+        int voci = 0, somma = 0, alto = 0;
+        std::set<const juce::Component*> viste;
+        if (m != nullptr)
+        {
+            voci = m->getNumChildComponents();
+            alto = m->getHeight();
+            for (const auto* c : m->getChildren()) somma += c->getHeight();
+            const Punto dentro = (m->getPosition() + juce::Point<int> (m->getWidth() / 2, m->getHeight() / 2)).toFloat() / s.ed->scala();
+            for (int k = 0; k < 40; ++k)
+            {
+                for (const auto* c : m->getChildren()) if (m->getLocalBounds().contains (c->getBounds())) viste.insert (c);
+                s.rotella (dentro, -0.2f);
+            }
+        }
+        const bool intera = m != nullptr && m->getY() >= 0 && m->getBottom() <= alta;
+        juce::PopupMenu::dismissAllActiveMenus();
+        gira (30);
+        prova (intera && somma > alto && static_cast<int> (viste.size()) == voci, "schermo alto %d, menu di %d punti in %d: con la rotella si vedono intere %d voci su %d", alta, somma, alto, static_cast<int> (viste.size()), voci);
+    }
+    // Con la tastiera serve una finestra vera del sistema: creata, mai mostrata. La voce scelta resta sempre in vista e fuori dalle frecce di scorrimento.
+    for (const int larga : { 2464, 1232 })
+        for (const bool banco : { false, true })
+        {
+            const SchermiFinti finto { { 1024, 260, 1.0 } };
+            HypnosisCoreProcessor p (cartellaProva());
+            std::unique_ptr<HypnosisCoreEditor> ed (dynamic_cast<HypnosisCoreEditor*> (p.createEditor()));
+            ed->setSize (larga, juce::roundToInt (larga * 634.0 / 1232.0));
+            juce::Component nascosta;
+            nascosta.setSize (ed->getWidth(), ed->getHeight());
+            nascosta.addAndMakeVisible (*ed);
+            nascosta.addToDesktop (0);
+            BarraPreset* b = nullptr;
+            for (auto* c : ed->getChildren()) if (auto* x = dynamic_cast<BarraPreset*> (c)) b = x;
+            b->apriMenu();
+            const auto premi = [&] (int t) { nascosta.getPeer()->handleKeyPress (juce::KeyPress (t)); b->controlla(); };
+            if (banco) { premi (juce::KeyPress::downKey); premi (juce::KeyPress::rightKey); }
+            auto* m = menuAperto (*ed, banco ? 1 : 0);
+            juce::StringArray nomi;
+            int fuori = 0, passi = 0;
+            for (int k = 0; m != nullptr && k < 40; ++k)
+            {
+                premi (k < 20 ? juce::KeyPress::downKey : juce::KeyPress::upKey);
+                const int n = m->getNumChildComponents();
+                for (auto* c : m->getChildren())
+                    if (auto* h = c->getAccessibilityHandler(); h != nullptr && h->getCurrentState().isSelected())
+                    {
+                        ++passi;
+                        nomi.addIfNotAlreadyThere (h->getTitle());
+                        const bool coperta = (c->getY() < 24 && m->getChildComponent (0)->getY() < 0) || (c->getBottom() > m->getHeight() - 24 && m->getChildComponent (n - 1)->getBottom() > m->getHeight());
+                        fuori += m->getLocalBounds().contains (c->getBounds()) && ! coperta ? 0 : 1;
+                    }
+            }
+            const int attese = banco ? 8 : 11;            // spente escluse: Rename e Delete
+            const bool mostrata = nascosta.isVisible();
+            juce::PopupMenu::dismissAllActiveMenus();
+            gira (30);
+            nascosta.removeFromDesktop();
+            prova (passi == 40 && fuori == 0 && nomi.size() == attese && ! mostrata, "tastiera nel menu %s al %d %%, schermo alto 260: %d voci su %d, in vista %d volte su %d (40 tasti, giu' e su)",
+                   banco ? "di un banco" : "dei preset", juce::roundToInt (larga / 12.32), nomi.size(), attese, passi - fuori, passi);
+        }
+}
+
 void trasformata()
 {
     for (const int ordine : { 14, 15, 16 })
@@ -1617,7 +1790,7 @@ void sequenza (const juce::File& dove)
 void foto (const juce::File& dove)
 {
     dove.createDirectory();
-    for (const auto& [larga, nome] : { std::pair<int, const char*> { 1232, "hypnosis_core_100.png" }, { 2464, "hypnosis_core_200.png" } })
+    for (const auto& [larga, nome] : { std::pair<int, const char*> { 1232, "hypnosis_core_100.png" }, { 2464, "hypnosis_core_200.png" }, { 776, "schermo_800x600.png" } })
     {
         Scena s (1.0, 0, 48000.0, true);
         s.allarga (larga);
@@ -1625,7 +1798,7 @@ void foto (const juce::File& dove)
             if (s.p.presets.getPreset (i).nome == "DEEP BUNKER RUMBLE") s.p.presets.loadPreset (i);
         s.suona (14.05, [] (double t) { return musica (t); });
         salva (s.foto(), dove.getChildFile (nome));
-        if (larga > 1232) continue;
+        if (larga != 1232) continue;
         dynamic_cast<Continuo*> (s.controllo ("rumbleCutoff"))->grabKeyboardFocus();
         s.metti (par::cavityOn, 1.0f); s.metti (par::oversample4x, 1.0f); s.metti (par::midiTrigger, 1.0f); s.metti (par::chaosMode, 1.0f); s.metti (par::scSource, 2.0f);
         s.suona (3.0, [] (double t) { return musica (t); });
@@ -1687,6 +1860,11 @@ int main (int quanti, char** argomenti)
         dettaglio();
         return 0;
     }
+    std::optional<SchermiFinti> piccolo;               // "--schermo-piccolo": tutta la suite come su una macchina con schermo 1024 x 768 (E032)
+    if (quanti > 1 && std::strcmp (argomenti[1], "--schermo-piccolo") == 0)
+        piccolo.emplace (std::initializer_list<SchermiFinti::Uno> { { 1024, 665, 1.0 } });
+    if (const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        std::printf ("Schermo %s: area utile %.0f x %.0f, scala %.2f\n", piccolo.has_value() ? "simulato" : "della macchina", static_cast<double> (d->userBounds.getWidth()), static_cast<double> (d->userBounds.getHeight()), d->scale);
     controlliEParametri();
     testi();
     testiSopra();
@@ -1696,6 +1874,7 @@ int main (int quanti, char** argomenti)
     attrattore();
     preset();
     stato();
+    schermiPiccoli();
     ritmo();
     ritmoRidimensionando();
     prestazioni();

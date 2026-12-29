@@ -102,14 +102,21 @@ HypnosisCoreEditor::HypnosisCoreEditor (HypnosisCoreProcessor& p)
 
     // La larghezza salvata si legge PRIMA dei limiti, che ridimensionano subito la finestra.
     const int salvata = processore.larghezzaFinestra.load();
-    int larga = salvata > 0 ? salvata : larghezzaBase;
-    if (const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
-        larga = juce::jmin (larga, juce::roundToInt (0.97f * d->userBounds.getWidth()),
-                            juce::roundToInt (0.90f * d->userBounds.getHeight() * tema::larghezza / tema::altezza));
-    larga = juce::jlimit (juce::roundToInt (scalaMinima * tema::larghezza), juce::roundToInt (scalaMassima * tema::larghezza), larga);
+    // Intera nell'area utile dello schermo principale. Una grandezza scelta a mano vale se sta in uno degli schermi collegati (E032).
+    const auto ciSta = [] (const juce::Displays::Display& d) { return juce::jmin (0.97f * d.userBounds.getWidth(), 0.90f * d.userBounds.getHeight() * tema::larghezza / tema::altezza); };
+    const auto& schermi = juce::Desktop::getInstance().getDisplays();
+    const auto* principale = schermi.getPrimaryDisplay();
+    const float primo = principale != nullptr ? ciSta (*principale) : scalaMassima * tema::larghezza;
+    float massima = primo;
+    if (salvata > 0)
+        for (const auto& d : schermi.displays)
+            massima = juce::jmax (massima, ciSta (d));
+    const float piccola = juce::jlimit (scalaRidotta, scalaMinima, primo / tema::larghezza);
+    const int larga = juce::jlimit (juce::roundToInt (piccola * tema::larghezza), juce::roundToInt (scalaMassima * tema::larghezza),
+                                    juce::jmin (salvata > 0 ? salvata : larghezzaBase, juce::roundToInt (massima)));
     setResizable (true, true);
     getConstrainer()->setFixedAspectRatio (static_cast<double> (larghezzaBase) / altezzaBase);
-    setResizeLimits (juce::roundToInt (scalaMinima * tema::larghezza), juce::roundToInt (scalaMinima * tema::altezza),
+    setResizeLimits (juce::roundToInt (piccola * tema::larghezza), juce::roundToInt (piccola * tema::altezza),
                      juce::roundToInt (scalaMassima * tema::larghezza), juce::roundToInt (scalaMassima * tema::altezza));
     setSize (larga, juce::roundToInt (static_cast<float> (larga) * tema::altezza / tema::larghezza));
     pronta = true;

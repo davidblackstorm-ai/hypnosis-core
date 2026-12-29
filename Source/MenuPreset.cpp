@@ -183,6 +183,8 @@ BarraPreset::~BarraPreset() { cancelPendingUpdate(); }
 
 void BarraPreset::controlla()
 {
+    if (menuAperto)
+        seguiVoceAccesa();
     const auto r = presets.getRevision();
     const bool m = presets.isModified();
     if (r == revisione && m == modificato)
@@ -194,6 +196,54 @@ void BarraPreset::controlla()
         h->notifyAccessibilityEvent (juce::AccessibilityEvent::titleChanged);
     setDescription (getScritta());
     repaint();
+}
+/** JUCE con le frecce accende la voce ma non fa scorrere il menu. Si agisce solo quando la voce cambia e non e' sotto il mouse:
+    cosi' rotella e puntatore restano liberi (E032). */
+void BarraPreset::seguiVoceAccesa()
+{
+    constexpr int freccia = 24;                       // alta quanto le frecce di scorrimento di JUCE, che coprono le voci sotto di loro
+    // Stessa strada della rotella: JUCE sposta le voci di 240 punti per unita' e si ferma da solo in cima e in fondo.
+    const auto scorri = [] (juce::Component& m, int punti)
+    {
+        const auto mouse = juce::Desktop::getInstance().getMainMouseSource();
+        const auto ora = juce::Time::getCurrentTime();
+        const juce::MouseEvent e (mouse, {}, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &m, &m, ora, {}, ora, 0, false);
+        juce::MouseWheelDetails w;
+        w.deltaX = 0.0f;
+        w.deltaY = static_cast<float> (-punti) / 240.0f;
+        w.isReversed = w.isSmooth = w.isInertial = false;
+        m.mouseWheelMove (e, w);
+    };
+    for (auto* m : getParentComponent()->getChildren())
+    {
+        if (dynamic_cast<Pezzo*> (m) != nullptr)
+            continue;
+        const auto* finestrella = m->getAccessibilityHandler();
+        if (finestrella == nullptr || finestrella->getRole() != juce::AccessibilityRole::popupMenu)
+            continue;
+        const int n = m->getNumChildComponents();
+        for (int i = 0; i < n; ++i)
+        {
+            auto* c = m->getChildComponent (i);
+            const auto* h = c->getAccessibilityHandler();
+            if (h == nullptr || ! h->getCurrentState().isSelected())
+                continue;
+            if (c != voceVista.getComponent() && ! c->isMouseOver (true))
+            {
+                // Due giri: in fondo e in cima JUCE ritocca l'altezza della finestrella.
+                for (int giro = 0; giro < 2; ++giro)
+                {
+                    const int alta = m->getHeight();
+                    if (c->getBottom() > alta - freccia && m->getChildComponent (n - 1)->getBottom() > alta)
+                        scorri (*m, c->getBottom() - alta + freccia);
+                    else if (c->getY() < freccia && m->getChildComponent (0)->getY() < 0)
+                        scorri (*m, c->getY() - freccia);
+                }
+            }
+            voceVista = c;
+            return;
+        }
+    }
 }
 int BarraPreset::zona (juce::Point<float> p) const
 {
@@ -320,8 +370,17 @@ void BarraPreset::apriMenu()
 {
     juce::Component::SafePointer<BarraPreset> io (this);
     const int largo = juce::roundToInt (static_cast<float> (getWidth()));
+    menuAperto = true;
     creaMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withParentComponent (getParentComponent()).withMinimumWidth (largo).withMaximumNumColumns (1),
-                              [io] (int r) { if (io != nullptr && r > 0) io->esegui (r); });
+                              [io] (int r)
+                              {
+                                  if (io == nullptr)
+                                      return;
+                                  io->menuAperto = false;
+                                  io->voceVista = nullptr;
+                                  if (r > 0)
+                                      io->esegui (r);
+                              });
 }
 
 void BarraPreset::esegui (int voce)
