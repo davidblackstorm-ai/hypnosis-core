@@ -152,7 +152,32 @@ struct Testina : juce::AudioPlayHead
 };
 
 juce::File cartellaProva() { return juce::File::getCurrentWorkingDirectory().getChildFile ("build/tmp/prova_grafica"); }
-void gira (int ms = 5) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+int attesePerse = 0;                               // le prossime attese a vuoto, come sul Mac occupato
+/** Sul Mac, se il computer e' occupato e il tempo scade prima del primo giro, JUCE torna SENZA consegnare messaggi; su Windows li consegna sempre tutti (E036). */
+void aspetta (int ms)
+{
+    if (attesePerse > 0) { --attesePerse; return; }
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (ms);
+}
+/** Fa girare i messaggi per almeno ms, e in ogni caso finche' tutti quelli gia' in coda sono stati consegnati.
+    La coda e' in ordine: quando arriva il segnaposto, tutto cio' che era prima e' arrivato. Tre volte, perche' un messaggio puo' metterne in coda un altro. */
+void gira (int ms = 5)
+{
+    aspetta (ms);
+    for (int giro = 0; giro < 3; ++giro)
+    {
+        const auto arrivato = std::make_shared<bool> (false);
+        juce::MessageManager::callAsync ([arrivato] { *arrivato = true; });
+        const auto limite = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+        while (! *arrivato && std::chrono::steady_clock::now() < limite)
+            aspetta (2);
+        if (! *arrivato)
+        {
+            prova (false, "i messaggi in coda non arrivano entro 20 secondi");
+            return;
+        }
+    }
+}
 
 /** Schermi finti: plugin e JUCE credono di avere questi, quelli veri del computer non si toccano.
     Misure in punti logici dell'area utile, cioe' senza barre del sistema. Alla fine tornano quelli di prima. */
@@ -474,23 +499,46 @@ void controlliEParametri()
     const std::map<std::size_t, std::pair<const char*, float>> scritti { { par::hypnosis, { "42", 0.42f } }, { par::hypnosisRate, { "1,42 Hz", 1.42f } }, { par::tension, { "72.4%", 0.724f } },
         { par::outputGain, { "-2.4 dB", -2.4f } }, { par::rumbleMix, { "65", 0.65f } }, { par::rumbleCrossover, { "165", 165.0f } }, { par::rumbleCutoff, { "90 hz", 90.0f } },
         { par::rumblePhase, { "180", 180.0f } }, { par::rumbleDuck, { "900", 1.0f } }, { par::pitchMod, { "37", 0.37f } }, { par::phaseMod, { "12", 0.12f } } };
-    int giusti = 0;
-    for (const auto& [i, v] : scritti)
+    const auto chiHaIlFuoco = [&s]
     {
-        auto* k = dynamic_cast<Continuo*> (s.controllo (par::voci[i].id));
-        k->apriTesto();
-        s.scrivi (v.first);
-        s.tasto (juce::KeyPress::returnKey);
-        gira (2);
-        giusti += std::abs (s.vale (i) - v.second) < 0.002f * std::max (1.0f, std::abs (v.second)) ? 1 : 0;
+        const auto* f = juce::Component::getCurrentlyFocusedComponent();
+        const juce::String nome = f == nullptr ? juce::String ("nessuno") : f->getComponentID().isNotEmpty() ? f->getComponentID() : f->getName().isNotEmpty() ? f->getName() : f->getTitle();
+        bool campo = false;
+        for (auto* x : s.ed->getChildren()) campo = campo || dynamic_cast<juce::TextEditor*> (x) != nullptr;
+        return "fuoco a \"" + nome + "\", finestra col fuoco " + juce::String (s.lastra().fuoco ? 1 : 0) + ", campo ancora aperto " + juce::String (campo ? 1 : 0);
+    };
+    // Due giri: normale, e con il computer occupato, cioe' con le prime attese che tornano a vuoto (E036).
+    std::array<int, 2> giusti {};
+    juce::StringArray sbagliati;
+    for (const int lento : { 0, 1 })
+    {
+        for (const auto& [i, v] : scritti)
+        {
+            auto* q = s.p.apvts.getParameter (par::voci[i].id);
+            q->setValueNotifyingHost (q->getDefaultValue());
+            dynamic_cast<Continuo*> (s.controllo (par::voci[i].id))->apriTesto();
+            s.scrivi (v.first);
+            const auto scrivendo = chiHaIlFuoco();
+            attesePerse = lento != 0 ? 3 : 0;
+            s.tasto (juce::KeyPress::returnKey);
+            gira (2);
+            const bool ok = std::abs (s.vale (i) - v.second) < 0.002f * std::max (1.0f, std::abs (v.second));
+            giusti[static_cast<std::size_t> (lento)] += ok ? 1 : 0;
+            if (! ok)
+                sbagliati.add (juce::String (par::voci[i].id) + (lento != 0 ? " (attese a vuoto)" : "") + ": letto " + juce::String (s.vale (i), 4) + ", atteso " + juce::String (v.second, 4)
+                               + "; scrivendo: " + scrivendo + "; dopo Invio: " + chiHaIlFuoco());
+        }
     }
     auto* k = dynamic_cast<Continuo*> (s.controllo ("tension"));
     k->apriTesto(); s.scrivi ("abc"); s.tasto (juce::KeyPress::returnKey);
+    gira (2);
     const bool vuoto = std::abs (s.vale (par::tension) - 0.724f) < 0.002f;
     k->apriTesto(); s.scrivi ("5"); s.tasto (juce::KeyPress::escapeKey);
     gira (2);
-    prova (giusti == static_cast<int> (scritti.size()) && vuoto && std::abs (s.vale (par::tension) - 0.724f) < 0.002f,
-           "valori scritti a mano: %d su %d; testo senza numeri ed Esc non cambiano niente (%.4f)", giusti, static_cast<int> (scritti.size()), static_cast<double> (s.vale (par::tension)));
+    const int tutti11 = static_cast<int> (scritti.size());
+    prova (tutti11 == 11 && giusti[0] == tutti11 && giusti[1] == tutti11 && vuoto && std::abs (s.vale (par::tension) - 0.724f) < 0.002f,
+           "valori scritti a mano: %d su %d, con attese a vuoto come sul Mac occupato %d su %d; testo senza numeri ed Esc non cambiano niente (%.4f)%s%s", giusti[0], tutti11, giusti[1], tutti11,
+           static_cast<double> (s.vale (par::tension)), sbagliati.isEmpty() ? "" : " -> ", sbagliati.joinIntoString (" | ").toRawUTF8());
     // Clic sul numero: si apre il campo.
     s.clic ({ 615.3f, 445.0f });
     bool aperto = false;
@@ -2170,6 +2218,11 @@ int main (int quanti, char** argomenti)
     {
         tastieraDeiMenu();
         tastieraInOspite();
+        return 0;
+    }
+    if (quanti > 1 && std::strcmp (argomenti[1], "--controlli") == 0)
+    {
+        controlliEParametri();
         return 0;
     }
     std::optional<SchermiFinti> piccolo;               // "--schermo-piccolo": tutta la suite come su una macchina con schermo 1024 x 768 (E032)
