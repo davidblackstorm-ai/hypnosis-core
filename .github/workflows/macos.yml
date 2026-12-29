@@ -30,8 +30,8 @@ env:
 
 jobs:
   compila:
-    name: Compila e prova (Apple Silicon)
-    runs-on: macos-15
+    name: Compila e prova (Intel)
+    runs-on: macos-15-intel
     timeout-minutes: 120
     steps:
       - name: Scarica il progetto
@@ -89,7 +89,7 @@ jobs:
         if: ${{ !cancelled() && hashFiles('programmi/HypnosisCore_GraficaTests') != '' }}
         timeout-minutes: 40
         run: |
-          bash strumenti/esegui_prove.sh AppleSilicon risultati \
+          bash strumenti/esegui_prove.sh Intel risultati \
             DSP=programmi/HypnosisCore_DspTests \
             PLUGIN=programmi/HypnosisCore_PluginTests \
             GRAFICA=programmi/HypnosisCore_GraficaTests
@@ -97,7 +97,7 @@ jobs:
       - name: Validazione con auval e pluginval
         if: ${{ !cancelled() && hashFiles('programmi/HypnosisCore_GraficaTests') != '' }}
         timeout-minutes: 40
-        run: bash strumenti/valida_mac.sh AppleSilicon prodotti risultati
+        run: bash strumenti/valida_mac.sh Intel prodotti risultati
 
       - name: Immagini vere della finestra disegnate su Mac
         if: ${{ !cancelled() && hashFiles('programmi/HypnosisCore_GraficaTests') != '' }}
@@ -127,18 +127,18 @@ jobs:
           shasum -a 256 "$nome.zip" | tee SHA256SUMS.txt
           { echo "### Pacchetto"; echo; echo '```'; cat SHA256SUMS.txt; echo '```'; echo; echo "Firma ad-hoc, NON autenticato da Apple."; } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Consegna i programmi di prova al controllo su Intel
+      - name: Consegna i programmi di prova al controllo su Apple Silicon
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: programmi-di-prova
           path: programmi
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
       - name: Pacchetto macOS
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: HYPNOSIS-CORE-macOS-da-verificare-su-Intel
+          name: HYPNOSIS-CORE-macOS-da-verificare-su-Apple-Silicon
           path: pacchetto-finale
           if-no-files-found: error
           retention-days: 30
@@ -147,17 +147,17 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: risultati-apple-silicon
+          name: risultati-intel
           path: |
             risultati
             !risultati/pluginval_app/**
           if-no-files-found: warn
           retention-days: 30
 
-  intel:
-    name: Prova il pacchetto su Mac Intel
+  apple_silicon:
+    name: Prova il pacchetto su Apple Silicon
     needs: compila
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - name: Scarica il progetto
@@ -168,7 +168,7 @@ jobs:
       - name: Prende il pacchetto
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: HYPNOSIS-CORE-macOS-da-verificare-su-Intel
+          name: HYPNOSIS-CORE-macOS-da-verificare-su-Apple-Silicon
           path: pacchetto-finale
 
       - name: Prende i programmi di prova
@@ -193,7 +193,7 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 60
         run: |
-          bash strumenti/esegui_prove.sh Intel risultati \
+          bash strumenti/esegui_prove.sh AppleSilicon risultati \
             DSP=programmi/HypnosisCore_DspTests \
             PLUGIN=programmi/HypnosisCore_PluginTests \
             GRAFICA=programmi/HypnosisCore_GraficaTests
@@ -201,7 +201,7 @@ jobs:
       - name: Validazione con auval e pluginval
         if: ${{ !cancelled() }}
         timeout-minutes: 40
-        run: bash strumenti/valida_mac.sh Intel prodotti risultati
+        run: bash strumenti/valida_mac.sh AppleSilicon prodotti risultati
 
       - name: Pacchetto macOS verificato su entrambi i processori
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -215,7 +215,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: risultati-intel
+          name: risultati-apple-silicon
           path: |
             risultati
             !risultati/pluginval_app/**
