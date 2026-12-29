@@ -1091,7 +1091,7 @@ void livelli()
 } // namespace
 
 /** E024, E025, E026: leggi dei controlli su tutta la corsa. Soglie scritte prima di misurare. */
-void leggi()
+static void leggi()
 {
     titolo ("LEGGI REGOLARI SU TUTTA LA CORSA");
     const double fs = 48000.0;

@@ -68,7 +68,7 @@ jobs:
         run: |
           cmake --build build --parallel "$(sysctl -n hw.ncpu)" --target \
             HypnosisCore_VST3 HypnosisCore_AU HypnosisCore_Standalone \
-            HypnosisCore_DspTests HypnosisCore_PluginTests HypnosisCore_GraficaTests 2>&1 | tee risultati/compilazione.txt
+            HypnosisCore_DspTests HypnosisCore_PluginTests HypnosisCore_GraficaTests -- -k 0 2>&1 | tee risultati/compilazione.txt
 
       - name: Raccoglie i prodotti e mette la firma ad-hoc
         run: |
