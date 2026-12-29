@@ -14,6 +14,7 @@ namespace tema
 {
 #if HYPNOSIS_PROVE_GRAFICA
 std::vector<TestoScritto>* registroTesti = nullptr;
+bool nascondiTesti = false;
 #endif
 
 const Forma grande  { 106.0f, 93.5f, 89.3f, 83.2f,  135.5f, 9.8f, 15.0f,  50.5f, 80.0f, 4.6f,  94.5f, 106.0f, 5.0f,  146.0f, 154.0f, 161.0f };
@@ -225,9 +226,9 @@ void vano (juce::Graphics& g, Rett r, float raggio, juce::Colour dentro, float f
     g.fillRoundedRectangle (r.reduced (1.5f).withTrimmedTop (0.6f), raggio - 1.2f);
 }
 
-void etichetta (juce::Graphics& g, const char* t, float x, float y, float punti, bool medio, juce::Colour c, float stretto = 0.9f, float largo = 160.0f)
+void etichetta (juce::Graphics& g, const char* t, float x, float y, float punti, bool forte, juce::Colour c, float largo = 160.0f)
 {
-    scrivi (g, juce::String::fromUTF8 (t), Rett (largo, 20.0f).withCentre ({ x, y }), carattere (punti, medio, stretto), c);
+    scrivi (g, juce::String::fromUTF8 (t), Rett (largo, 20.0f).withCentre ({ x, y }), carattere (punti, forte), c);
 }
 void titoloPannello (juce::Graphics& g, const char* t, Rett r, float spessore, juce::Colour c)
 {
@@ -241,14 +242,13 @@ void titoloPannello (juce::Graphics& g, const char* t, Rett r, float spessore, j
 void disegnaFermi (juce::Graphics& g)
 {
     //--- barra
-    titoloPannello (g, "HYPNOSIS CORE", { 33.0f, 17.0f, 222.0f, 17.4f }, 0.225f, juce::Colour (0xffdcdddf));
+    titoloPannello (g, "HYPNOSIS CORE", { 33.0f, 14.0f, 287.0f, 19.4f }, 0.225f, juce::Colour (0xffdcdddf));
     {
-        const auto f = carattere (carattereMinimo, false, 0.76f);
         const juce::String t ("POLYRHYTHMIC TENSION & RUMBLE ENGINE");
-        scrivi (g, t, { 33.0f, 38.0f, 224.0f, 16.0f }, f.withHorizontalScale (0.76f * 222.0f / larghezzaTesto (f, t)), tenue, juce::Justification::centredLeft);
+        scrivi (g, t, { 32.0f, 38.5f, 292.0f, 16.0f }, carattere (carattereMinimo), tenue, juce::Justification::centredLeft);
     }
-    vano (g, { 308.0f, 19.0f, 174.0f, 29.0f }, 6.0f, juce::Colour (0xff171a1d));
-    vano (g, { 498.0f, 19.0f, 236.0f, 29.0f }, 6.0f, juce::Colour (0xff171a1d));
+    vano (g, { 338.0f, 19.0f, 174.0f, 29.0f }, 6.0f, juce::Colour (0xff171a1d));
+    vano (g, { 522.0f, 19.0f, 232.0f, 29.0f }, 6.0f, juce::Colour (0xff171a1d));
     g.setGradientFill ({ juce::Colour (0xff8d9094), 1092.0f, 20.0f, juce::Colour (0xff66696e), 1092.0f, 48.0f, false });
     g.fillPath (simboloVolt ({ 1079.8f, 20.2f, 25.2f, 26.6f }));
     vano (g, { 1115.6f, 19.0f, 83.6f, 13.6f }, 3.0f, juce::Colour (0xff15171a), 0.8f);
@@ -260,8 +260,8 @@ void disegnaFermi (juce::Graphics& g)
     etichetta (g, "RATE", 292.0f, 165.0f, 17.6f, true, bianco);
     const auto scale = [&g] (Punto c, float dxs, float dxd, float dy, const char* s, const char* d)
     {
-        etichetta (g, s, c.x + dxs, c.y + dy, carattereMinimo, false, tenue, 0.9f, 60.0f);
-        etichetta (g, d, c.x + dxd, c.y + dy, carattereMinimo, false, tenue, 0.9f, 60.0f);
+        etichetta (g, s, c.x + dxs, c.y + dy, carattereMinimo, false, tenue, 60.0f);
+        etichetta (g, d, c.x + dxd, c.y + dy, carattereMinimo, false, tenue, 60.0f);
     };
     scale (corpi[0].centro, -46.0f, 50.0f, 47.5f, "0", "100");
     scale (corpi[1].centro, -48.0f, 53.0f, 47.5f, "0.1", "5 Hz");
@@ -295,7 +295,7 @@ void disegnaFermi (juce::Graphics& g)
         g.setColour (juce::Colours::white.withAlpha (0.155f));
         g.strokePath (p, juce::PathStrokeType (grande.spessoreArco, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
-    etichetta (g, "OUTPUT", 481.2f, 492.0f, 15.4f, true, bianco);
+    etichetta (g, "OUTPUT", 481.2f, 492.0f, 16.0f, true, bianco);
     corona (g, corpi[3].centro, piccola, 36, 6, 1.0f, false, true);
     binario (g, corpi[3].centro, piccola, -corsa, juce::Colours::white.withAlpha (0.13f), 1.8f);
     scale (corpi[3].centro, -35.0f, 38.0f, 33.5f, "-24", "+12 dB");
@@ -312,16 +312,16 @@ void disegnaFermi (juce::Graphics& g)
     }
     for (const float y : { 515.5f, 576.0f })
     {
-        etichetta (g, "-1.0", 569.0f, y, carattereMinimo, false, tenue, 0.9f, 60.0f);
-        etichetta (g, "+1.0", 778.5f, y, carattereMinimo, false, tenue, 0.9f, 60.0f);
+        etichetta (g, "-1.0", 569.0f, y, carattereMinimo, false, tenue, 60.0f);
+        etichetta (g, "+1.0", 778.5f, y, carattereMinimo, false, tenue, 60.0f);
     }
-    etichetta (g, "0", 674.3f, 515.5f, carattereMinimo, false, tenue, 0.9f, 60.0f);
+    etichetta (g, "0", 674.3f, 515.5f, carattereMinimo, false, tenue, 60.0f);
 
     //--- pannello destro
     titoloPannello (g, "RUMBLE SHAPER", { 929.0f, 105.0f, 191.0f, 14.4f }, 0.192f, juce::Colour (0xffc4c6c8));
     const char* nomi[] { "MIX", "CROSSOVER", "CUTOFF", "PHASE ALIGN", "DUCKING" };
     for (std::size_t i = 0; i < 5; ++i)
-        etichetta (g, nomi[i], corpi[4 + i].centro.x, corpi[4 + i].centro.y - 53.0f, 15.4f, true, bianco);
+        etichetta (g, nomi[i], corpi[4 + i].centro.x, corpi[4 + i].centro.y - 53.0f, 16.0f, true, bianco);
     corona (g, corpi[4].centro, piccola, 30, 5, 1.0f, false, true);
     corona (g, corpi[5].centro, piccola, 54, 9, 1.0f, false, true);
     corona (g, corpi[6].centro, piccola, 54, 9, 1.0f, false, true);
@@ -335,8 +335,8 @@ void disegnaFermi (juce::Graphics& g)
     scale (corpi[7].centro, -32.0f, 35.0f, 33.5f, "0\xc2\xb0", "360\xc2\xb0");
     scale (corpi[8].centro, -32.0f, 37.0f, 33.5f, "0", "100");
 
-    for (const float x : { 1071.0f, 1123.5f })
-        etichetta (g, "/", x, 595.0f, carattereMinimo, false, juce::Colour (0xff8f9296), 0.9f, 10.0f);
+    for (const float x : { 1076.6f, 1130.3f })
+        etichetta (g, "/", x, 595.0f, carattereMinimo, false, juce::Colour (0xffaeb1b5), 10.0f);
 
     //--- vetro dell'attrattore
     vano (g, cornAttr, 7.0f, juce::Colour (0xff141519), 1.1f);
@@ -370,30 +370,30 @@ void disegnaFermi (juce::Graphics& g)
         g.fillRect (Rett { graficoSp.getX(), y - 0.5f, graficoSp.getWidth(), 1.0f });
     }
     // Scale fuori dall'area delle curve (E020).
-    const auto numeri = carattere (carattereMinimo, false, 0.86f);
+    const auto numeri = carattere (carattereMinimo, false);
     const std::pair<int, const char*> decibel[] { { 0, "0" }, { -20, "-20" }, { -40, "-40" }, { -60, "-60" } };
     for (const auto& [db, t] : decibel)
         scrivi (g, t, Rett (26.0f, 16.0f).withCentre ({ grigliaSp.getX() + 14.0f, grigliaSp.getY() + spettro::yDi (db) }), numeri, tenue.brighter (0.2f));
     const std::pair<double, const char*> frequenze[] { { 100.0, "100" }, { 1000.0, "1k" }, { 10000.0, "10k" } };
     for (const auto& [hz, t] : frequenze)
-        scrivi (g, t, Rett (29.0f, 16.0f).withCentre ({ grigliaSp.getX() + spettro::xDi (hz), grigliaSp.getY() + 105.5f }), numeri, tenue.brighter (0.2f));
-    const auto leg = carattere (carattereMinimo, false, 0.86f);
-    scrivi (g, "OUT",    { grigliaSp.getRight() - 156.0f, grigliaSp.getY() + 1.0f, 30.0f, 16.0f }, leg, luce, juce::Justification::centredLeft);
-    scrivi (g, "RUMBLE", { grigliaSp.getRight() - 118.0f, grigliaSp.getY() + 1.0f, 56.0f, 16.0f }, leg, juce::Colour (0xff8fa9bb), juce::Justification::centredLeft);
-    scrivi (g, "FILTER", { grigliaSp.getRight() - 52.0f, grigliaSp.getY() + 1.0f, 48.0f, 16.0f }, leg, juce::Colour (0xffe07f79), juce::Justification::centredLeft);
+        scrivi (g, t, Rett (29.0f, 16.0f).withCentre ({ grigliaSp.getX() + spettro::xDi (hz), grigliaSp.getY() + 105.2f }), numeri, tenue.brighter (0.2f));
+    const auto leg = carattere (carattereMinimo, false);
+    scrivi (g, "OUT",    { grigliaSp.getRight() - 160.0f, grigliaSp.getY() + 0.6f, 32.0f, 16.0f }, leg, luce, juce::Justification::centredLeft);
+    scrivi (g, "RUMBLE", { grigliaSp.getRight() - 121.0f, grigliaSp.getY() + 0.6f, 58.0f, 16.0f }, leg, juce::Colour (0xffa3bccd), juce::Justification::centredLeft);
+    scrivi (g, "FILTER", { grigliaSp.getRight() - 52.0f, grigliaSp.getY() + 0.6f, 48.0f, 16.0f }, leg, juce::Colour (0xffee928c), juce::Justification::centredLeft);
 }
 } // namespace
 
 //--- caratteri ------------------------------------------------------------------------
 Caratteri::Caratteri()
-    : normale (juce::Typeface::createSystemTypefaceFor (BinaryData::RobotoRegular_ttf, BinaryData::RobotoRegular_ttfSize)),
-      medio (juce::Typeface::createSystemTypefaceFor (BinaryData::RobotoMedium_ttf, BinaryData::RobotoMedium_ttfSize))
+    : normale (juce::Typeface::createSystemTypefaceFor (BinaryData::RobotoCondensedRegular_ttf, BinaryData::RobotoCondensedRegular_ttfSize)),
+      forte (juce::Typeface::createSystemTypefaceFor (BinaryData::RobotoCondensedBold_ttf, BinaryData::RobotoCondensedBold_ttfSize))
 {
 }
-juce::Font carattere (float punti, bool medio, float stretto)
+juce::Font carattere (float punti, bool forte)
 {
     const juce::SharedResourcePointer<Caratteri> c;
-    return juce::Font (juce::FontOptions (medio ? c->medio : c->normale).withPointHeight (punti).withHorizontalScale (stretto));
+    return juce::Font (juce::FontOptions (forte ? c->forte : c->normale).withPointHeight (punti));
 }
 float larghezzaTesto (const juce::Font& f, const juce::String& t) { return juce::GlyphArrangement::getStringWidth (f, t); }
 
@@ -425,7 +425,13 @@ void scrivi (juce::Graphics& g, const juce::String& t, Rett area, const juce::Fo
     const float base = area.getCentreY() + 0.5f * maiuscola;
    #if HYPNOSIS_PROVE_GRAFICA
     if (registroTesti != nullptr)
-        registroTesti->push_back ({ t, { x, base - 0.76f * punti, largo, 0.95f * punti }, punti, c, largo <= area.getWidth() + 0.01f });
+    {
+        // "Entra" = sta nello spazio previsto e il pezzo che lo disegna non lo ritaglia (le prove ridisegnano tutto).
+        const Rett dove4 { x, base - 0.76f * punti, largo, 0.95f * punti };
+        registroTesti->push_back ({ t, dove4, punti, c, largo <= area.getWidth() + 0.01f && g.getClipBounds().toFloat().expanded (0.5f).contains (dove4) });
+    }
+    if (nascondiTesti)
+        return;
    #endif
     g.setColour (c);
     ga.moveRangeOfGlyphs (0, -1, x, base);
@@ -644,7 +650,7 @@ Aspetto::Aspetto()
     setColour (juce::TextEditor::highlightedTextColourId, juce::Colours::white);
     setColour (juce::CaretComponent::caretColourId, rosso);
 }
-juce::Font Aspetto::getPopupMenuFont() { return carattere (15.0f * scala, false, 0.92f); }
+juce::Font Aspetto::getPopupMenuFont() { return carattere (carattereMinimo * scala); }
 
 void Aspetto::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int w, int h, const juce::PopupMenu::Options&)
 {
@@ -674,7 +680,7 @@ void Aspetto::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Recta
         g.setColour (rosso);
         g.fillEllipse (Rett (6.0f * k, 6.0f * k).withCentre ({ r.getX() + 15.0f * k, r.getCentreY() }));
     }
-    const auto colore = ! voce.isEnabled ? juce::Colour (0xff7f8287) : viva || voce.isTicked ? juce::Colours::white : chiaro;
+    const auto colore = ! voce.isEnabled ? juce::Colour (0xff9a9da2) : viva || voce.isTicked ? juce::Colours::white : chiaro;
     auto testo = r.withTrimmedLeft (27.0f * k).withTrimmedRight (24.0f * k);
     const auto f = getPopupMenuFont();
     scrivi (g, accorcia (f, voce.text, testo.getWidth()), testo, f, colore, juce::Justification::centredLeft);
@@ -692,21 +698,21 @@ void Aspetto::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Recta
 
 void Aspetto::drawPopupMenuSectionHeaderWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& t, const juce::PopupMenu::Options&)
 {
-    scrivi (g, t, area.toFloat().withTrimmedLeft (12.0f * scala), carattere (14.0f * scala, true, 0.92f), tenue, juce::Justification::centredLeft);
+    scrivi (g, t, area.toFloat().withTrimmedLeft (12.0f * scala), carattere (carattereMinimo * scala, true), tenue, juce::Justification::centredLeft);
 }
 void Aspetto::getIdealPopupMenuItemSizeWithOptions (const juce::String& t, bool separatore, int, int& w, int& h, const juce::PopupMenu::Options&)
 {
     w = separatore ? 40 : juce::roundToInt (larghezzaTesto (getPopupMenuFont(), t) + 56.0f * scala);
-    h = juce::roundToInt ((separatore ? 9.0f : 25.0f) * scala);
+    h = juce::roundToInt ((separatore ? 9.0f : 27.0f) * scala);
 }
 
 juce::TextLayout Aspetto::impagina (const juce::String& t) const
 {
     juce::AttributedString s;
     s.setJustification (juce::Justification::centredLeft);
-    s.append (t, carattere (14.5f * scala, false, 0.92f), juce::Colour (0xffe4e6e9));
+    s.append (t, carattere (carattereMinimo * scala), juce::Colour (0xffe4e6e9));
     juce::TextLayout l;
-    l.createLayout (s, 330.0f * scala);
+    l.createLayout (s, 360.0f * scala);
     return l;
 }
 juce::Rectangle<int> Aspetto::getTooltipBounds (const juce::String& t, juce::Point<int> dove, juce::Rectangle<int> dentro)
@@ -720,6 +726,10 @@ void Aspetto::drawTooltip (juce::Graphics& g, const juce::String& t, int w, int 
     g.fillAll (fondoMenu);
     g.setColour (juce::Colour (0xff4a4d53));
     g.drawRect (0, 0, w, h);
+   #if HYPNOSIS_PROVE_GRAFICA
+    if (registroTesti != nullptr)
+        registroTesti->push_back ({ t, Rett (static_cast<float> (w), static_cast<float> (h)), carattereMinimo * scala, juce::Colour (0xffe4e6e9), impagina (t).getHeight() <= static_cast<float> (h) });
+   #endif
     impagina (t).draw (g, juce::Rectangle<int> (w, h).toFloat().reduced (9.0f * scala, 5.0f * scala));
 }
 void Aspetto::drawCornerResizer (juce::Graphics& g, int w, int h, bool sopra, bool trascina)

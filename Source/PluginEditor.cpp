@@ -9,7 +9,7 @@ namespace hypnosis
 using tema::Rett;
 using tema::Punto;
 
-HypnosisCoreEditor::Tempo::Tempo (HypnosisCoreEditor& e) : Pezzo (e, { 308.0f, 19.0f, 174.0f, 29.0f }), ed (e)
+HypnosisCoreEditor::Tempo::Tempo (HypnosisCoreEditor& e) : Pezzo (e, { 338.0f, 19.0f, 174.0f, 29.0f }), ed (e)
 {
     setComponentID ("tempo");
     setTitle ("Tempo");
@@ -18,7 +18,7 @@ HypnosisCoreEditor::Tempo::Tempo (HypnosisCoreEditor& e) : Pezzo (e, { 308.0f, 1
 void HypnosisCoreEditor::Tempo::disegna (juce::Graphics& g, float)
 {
     // Numero chiaro, resto tenue: "138.00 BPM . DAW SYNC".
-    const auto f = tema::carattere (15.0f, false, 0.92f);
+    const auto f = tema::carattere (tema::carattereMinimo);
     const juce::String resto = juce::String (" BPM ") + juce::String::fromUTF8 ("\xc2\xb7") + (ed.conSync ? " DAW SYNC" : " NO SYNC");
     const float l1 = tema::larghezzaTesto (f, ed.bpmNumero), l2 = tema::larghezzaTesto (f, resto);
     const auto a = getArea();
@@ -52,13 +52,13 @@ HypnosisCoreEditor::HypnosisCoreEditor (HypnosisCoreProcessor& p)
     };
     using Stile = Tasto::Stile;
     // L'ordine e' anche quello del tasto Tab.
-    tasto (par::bypass, { 749.0f, 19.4f, 61.0f, 28.2f }, Stile::ab, "", "A: the plugin. B: the original sound, untouched.");
-    tasto (par::midiTrigger, { 816.8f, 19.4f, 43.0f, 28.2f }, Stile::pulsante, "MIDI", "MIDI Trigger: incoming notes drive the ducking.");
-    tasto (par::oversample4x, { 866.0f, 19.4f, 108.4f, 28.2f }, Stile::pulsante, "OVERSAMPLE 4X", "Runs the saturation at four times the sample rate. Cleaner, uses more CPU.");
+    tasto (par::bypass, { 764.0f, 19.4f, 62.0f, 28.2f }, Stile::ab, "", "A: the plugin. B: the original sound, untouched.");
+    tasto (par::midiTrigger, { 832.0f, 19.4f, 47.0f, 28.2f }, Stile::pulsante, "MIDI", "MIDI Trigger: incoming notes drive the ducking.");
+    tasto (par::oversample4x, { 885.0f, 19.4f, 130.0f, 28.2f }, Stile::pulsante, "OVERSAMPLE 4X", "Runs the saturation at four times the sample rate. Cleaner, uses more CPU.");
 
     manopola (par::hypnosis, { 122.0f, 241.5f }, tema::media, 307.5f, 17.0f, true, "How much the chaotic motion moves the sound.");
     manopola (par::hypnosisRate, { 292.0f, 241.5f }, tema::media, 307.5f, 17.0f, true, "Speed of the orbit. With SYNC on it locks to the closest musical division (referred to 120 BPM).");
-    tasto (par::chaosMode, { 45.0f, 560.0f, 121.0f, 21.0f }, Stile::levetta, "CHAOS MODE", "Adds a second, faster attractor: less predictable motion.");
+    tasto (par::chaosMode, { 45.0f, 560.0f, 129.0f, 21.0f }, Stile::levetta, "CHAOS MODE", "Adds a second, faster attractor: less predictable motion.");
     tasto (par::hypnosisSync, { 81.0f, 584.5f, 90.0f, 21.0f }, Stile::sincronia, "SYNC", "Tempo Sync. Bar lit: the orbit follows the host tempo. Wave lit: it runs free in Hz.");
     controlli.push_back (std::make_unique<Cursore> (*this, par::pitchMod, Rett { 190.0f, 592.0f, 77.0f, 6.0f }, 570.6f, "PITCH MOD"));
     controlli.back()->setTooltip ("How much the motion bends the pitch (4 cents at most).");
@@ -66,22 +66,22 @@ HypnosisCoreEditor::HypnosisCoreEditor (HypnosisCoreProcessor& p)
     controlli.back()->setTooltip ("How much the motion rotates the phase.");
 
     manopola (par::tension, { 615.3f, 305.5f }, tema::grande, 445.0f, 26.5f, true, "One knob for the build-up: filter closing, resonance, drive and polyrhythmic echoes.");
-    manopola (par::outputGain, { 481.2f, 545.0f }, tema::piccola, 593.4f, 14.4f, true, "Output level.");
-    tasto (par::subPhaseLock, { 611.0f, 583.5f, 128.0f, 23.0f }, Stile::lucchetto, "SUB PHASE LOCK", "Keeps the rumble in phase with the kick below 110 Hz.");
+    manopola (par::outputGain, { 481.2f, 545.0f }, tema::piccola, 594.8f, 16.0f, true, "Output level.");
+    tasto (par::subPhaseLock, { 605.0f, 583.5f, 138.0f, 23.0f }, Stile::lucchetto, "SUB PHASE LOCK", "Keeps the rumble in phase with the kick below 110 Hz.");
 
-    manopola (par::rumbleMix, { 957.3f, 217.0f }, tema::piccola, 265.2f, 14.6f, true, "Amount of rumble under the kick.");
-    manopola (par::rumbleCrossover, { 1094.3f, 217.0f }, tema::piccola, 265.2f, 14.6f, true, "Below this frequency the signal feeds the rumble.");
-    manopola (par::rumbleCutoff, { 911.3f, 355.0f }, tema::piccola, 403.2f, 14.6f, true, "Low-pass filter of the rumble.");
-    manopola (par::rumblePhase, { 1024.3f, 355.0f }, tema::piccola, 403.2f, 14.6f, false, "Phase of the rumble. With SUB PHASE LOCK it is the offset from the kick.");
-    ducking = manopola (par::rumbleDuck, { 1137.6f, 355.0f }, tema::piccola, 403.2f, 14.6f, true, "How much the kick lowers the rumble. The red line shows the reduction right now.");
+    manopola (par::rumbleMix, { 957.3f, 217.0f }, tema::piccola, 266.6f, 16.0f, true, "Amount of rumble under the kick.");
+    manopola (par::rumbleCrossover, { 1094.3f, 217.0f }, tema::piccola, 266.6f, 16.0f, true, "Below this frequency the signal feeds the rumble.");
+    manopola (par::rumbleCutoff, { 911.3f, 355.0f }, tema::piccola, 404.6f, 16.0f, true, "Low-pass filter of the rumble.");
+    manopola (par::rumblePhase, { 1024.3f, 355.0f }, tema::piccola, 404.6f, 16.0f, false, "Phase of the rumble. With SUB PHASE LOCK it is the offset from the kick.");
+    ducking = manopola (par::rumbleDuck, { 1137.6f, 355.0f }, tema::piccola, 404.6f, 16.0f, true, "How much the kick lowers the rumble. The red line shows the reduction right now.");
     {
-        auto c = std::make_unique<SceltaChiave> (*this, Rett { 1079.6f, 417.0f, 116.0f, 21.0f });
+        auto c = std::make_unique<SceltaChiave> (*this, Rett { 1057.0f, 417.0f, 134.0f, 21.0f });
         c->setTooltip ("What drives the ducking: main input or sidechain. The light turns on when the sidechain has signal.");
         chiave = c.get();
         controlli.push_back (std::move (c));
     }
-    tasto (par::cavityOn, { 864.0f, 584.5f, 139.0f, 21.0f }, Stile::levetta, "CAVITY MODEL:", "Resonances of a real space around the rumble.");
-    const std::pair<Rett, const char*> modelli[] { { { 996.0f, 584.5f, 70.0f, 21.0f }, "CONCRETE" }, { { 1076.5f, 584.5f, 42.0f, 21.0f }, "STEEL" }, { { 1129.0f, 584.5f, 54.0f, 21.0f }, "BUNKER" } };
+    tasto (par::cavityOn, { 855.0f, 584.5f, 140.0f, 21.0f }, Stile::levetta, "CAVITY MODEL:", "Resonances of a real space around the rumble.");
+    const std::pair<Rett, const char*> modelli[] { { { 997.0f, 584.5f, 75.0f, 21.0f }, "CONCRETE" }, { { 1081.0f, 584.5f, 45.0f, 21.0f }, "STEEL" }, { { 1135.0f, 584.5f, 57.0f, 21.0f }, "BUNKER" } };
     const char* aiuti[] { "Short, damped room.", "High and long metallic resonances.", "Deep and slow space." };
     for (int i = 0; i < 3; ++i)
     {
@@ -128,6 +128,16 @@ void HypnosisCoreEditor::paint (juce::Graphics& g)
     inizioPaint = juce::Time::getHighResolutionTicks();
     const float fisica = g.getInternalContext().getPhysicalPixelScaleFactor();
     fondo.prepara (juce::roundToInt (std::ceil (static_cast<float> (getWidth()) * fisica)), juce::roundToInt (std::ceil (static_cast<float> (getHeight()) * fisica)), fisica * scala());
+    // Attrattore e spettro coprono per intero la propria zona: li' sotto lo sfondo non si vedrebbe.
+    const juce::Graphics::ScopedSaveState salva (g);
+    for (const auto* v : { static_cast<const Pezzo*> (&attrattore), static_cast<const Pezzo*> (&spettro) })
+        if (v->isVisible())
+        {
+            const auto pixel = (v->getArea() * (fisica * scala())).getSmallestIntegerContainer().toFloat() / fisica;
+            const auto r = juce::Rectangle<int>::leftTopRightBottom (juce::roundToInt (std::ceil (pixel.getX() - 0.001f)), juce::roundToInt (std::ceil (pixel.getY() - 0.001f)),
+                                                                    juce::roundToInt (std::floor (pixel.getRight() + 0.001f)), juce::roundToInt (std::floor (pixel.getBottom() + 0.001f)));
+            g.excludeClipRegion (r.getIntersection (v->getBounds()));
+        }
     tema::posa (g, fondo.daDisegnare(), {}, fisica);
 }
 void HypnosisCoreEditor::paintOverChildren (juce::Graphics&)
@@ -265,8 +275,8 @@ void HypnosisCoreEditor::scriviValore (juce::Component&, Rett area, const juce::
     campoArea = area;
     campoFatto = std::move (fatto);
     campo = std::make_unique<CampoValore>();
-    const float k = scala(), punti = area.getHeight() > 22.0f ? 22.0f : 14.5f;
-    campo->setFont (tema::carattere (punti * k, false, 0.94f));
+    const float k = scala(), punti = area.getHeight() > 22.0f ? 22.0f : tema::carattereMinimo;
+    campo->setFont (tema::carattere (punti * k, false));
     campo->setJustification (juce::Justification::centred);
     campo->setIndents (2, 0);
     campo->setBorder ({});
@@ -274,7 +284,7 @@ void HypnosisCoreEditor::scriviValore (juce::Component&, Rett area, const juce::
     campo->setSelectAllWhenFocused (true);
     campo->setTitle ("Value");
     campo->setText (testo, false);
-    campo->setBounds ((area.expanded (0.0f, 2.0f) * k).toNearestInt());
+    campo->setBounds ((area * k).toNearestInt());
     campo->onReturnKey = [this] { chiudiCampo (true); };
     campo->annulla = [this] { chiudiCampo (false); };
     campo->onFocusLost = [this] { chiudiCampo (true); };

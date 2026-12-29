@@ -43,7 +43,7 @@ else()
 endif()
 
 # --- risorse e sorgenti comuni al plugin e alle prove ---------------------------------------------------
-juce_add_binary_data(HypnosisCore_Risorse SOURCES Assets/font/Roboto-Regular.ttf Assets/font/Roboto-Medium.ttf)
+juce_add_binary_data(HypnosisCore_Risorse SOURCES Assets/font/RobotoCondensed-Regular.ttf Assets/font/RobotoCondensed-Bold.ttf)
 set(HYPNOSIS_SORGENTI Source/PluginProcessor.cpp Source/PresetManager.cpp Source/PluginEditor.cpp
     Source/Tema.cpp Source/Controlli.cpp Source/Viste.cpp Source/MenuPreset.cpp)
 if(NOT MSVC)

@@ -31,6 +31,8 @@ using tema::Rett;
 namespace limiti
 {
 constexpr double contrasto = 4.5;                // WCAG AA per testo normale
+constexpr float scritte = 16.0f, scritteRidotte = 12.0f;  // pixel veri: al 100 % e alla finestra piu' piccola
+constexpr int fondoLiscio = 14;                  // su 255: salto massimo fra pixel vicini dietro una scritta (tacche e bordi ne fanno 25 e piu')
 constexpr double spettroDb = 0.3, spettroHz = 0.01;       // dB e frazione della frequenza (piu' mezza colonna)
 constexpr double livelloDb = 0.15;
 constexpr double filtroDb = 0.8;
@@ -310,8 +312,8 @@ const std::vector<VoceMatrice>& matrice()
         { par::rumbleCutoff, { 911.3f, 355.0f }, "manopola" }, { par::rumblePhase, { 1024.3f, 355.0f }, "manopola" }, { par::rumbleDuck, { 1137.6f, 355.0f }, "manopola" },
         { par::pitchMod, { 228.0f, 595.0f }, "cursore" }, { par::phaseMod, { 331.0f, 595.0f }, "cursore" },
         { par::chaosMode, { 60.0f, 570.5f }, "interruttore" }, { par::hypnosisSync, { 110.0f, 595.0f }, "interruttore" }, { par::subPhaseLock, { 660.0f, 595.0f }, "interruttore" },
-        { par::cavityOn, { 880.0f, 595.0f }, "interruttore" }, { par::midiTrigger, { 838.0f, 33.0f }, "interruttore" }, { par::oversample4x, { 920.0f, 33.0f }, "interruttore" },
-        { par::bypass, { 790.0f, 33.0f }, "interruttore" }, { par::cavityModel, { 1097.0f, 595.0f }, "scelta" }, { par::scSource, { 1137.0f, 427.0f }, "menu" } };
+        { par::cavityOn, { 880.0f, 595.0f }, "interruttore" }, { par::midiTrigger, { 855.0f, 33.0f }, "interruttore" }, { par::oversample4x, { 950.0f, 33.0f }, "interruttore" },
+        { par::bypass, { 795.0f, 33.0f }, "interruttore" }, { par::cavityModel, { 1097.0f, 595.0f }, "scelta" }, { par::scSource, { 1137.0f, 427.0f }, "menu" } };
     return m;
 }
 
@@ -491,10 +493,10 @@ double contrastoDi (juce::Colour testo, juce::Colour fondo)
     return (std::max (a, b) + 0.05) / (std::min (a, b) + 0.05);
 }
 
-struct Esame { int testi = 0; float minimo = 1000.0f; double contrastoMinimo = 100.0; juce::StringArray difetti; };
+struct Esame { int testi = 0; float minimo = 1000.0f; double contrastoMinimo = 100.0; juce::StringArray difetti; int salto = 0; };
 
 /** Regole comuni: grandezza minima, testo intero, niente sovrapposizioni, dentro la finestra, contrasto. */
-Esame esamina (const std::vector<tema::TestoScritto>& scritti, const juce::Image& foto, float s)
+Esame esamina (const std::vector<tema::TestoScritto>& scritti, const juce::Image& foto, float s, const juce::Image& nuda = {})
 {
     Esame e;
     // Lo stesso testo ridisegnato (sfondo e controlli) si conta una volta.
@@ -511,12 +513,27 @@ Esame esamina (const std::vector<tema::TestoScritto>& scritti, const juce::Image
     {
         const auto& t = unici[i];
         e.minimo = std::min (e.minimo, t.punti);
-        if (t.punti < tema::carattereMinimo - 0.001f) e.difetti.add ("piccolo: " + t.testo);
+        if (t.punti < limiti::scritte - 0.001f) e.difetti.add ("piccolo: " + t.testo);
         if (! t.entra)                                e.difetti.add ("tagliato: " + t.testo);
         if (! Rett (0, 0, tema::larghezza, tema::altezza).contains (t.dove)) e.difetti.add ("fuori: " + t.testo);
         for (std::size_t j = i + 1; j < unici.size(); ++j)
             if (const auto x = t.dove.getIntersection (unici[j].dove); x.getWidth() > 0.5f && x.getHeight() > 0.5f)
                 e.difetti.add ("sovrapposti: " + t.testo + " / " + unici[j].testo);
+        // La finestra senza lettere, dietro la scritta e un pixel attorno: niente tacche, righe o bordi.
+        if (nuda.isValid())
+        {
+            const float base = t.dove.getY() + 0.76f * t.punti, alta = 0.711f * t.punti;
+            const auto q = (Rett { t.dove.getX() - 1.0f, base - alta - 1.0f, t.dove.getWidth() + 2.0f, alta + 2.0f } * s).toNearestInt().getIntersection (nuda.getBounds());
+            int salto = 0;
+            for (int y = q.getY(); y + 1 < q.getBottom(); ++y)
+                for (int x = q.getX(); x + 1 < q.getRight(); ++x)
+                {
+                    const int v = nuda.getPixelAt (x, y).getGreen();
+                    salto = std::max (salto, std::max (std::abs (v - nuda.getPixelAt (x + 1, y).getGreen()), std::abs (v - nuda.getPixelAt (x, y + 1).getGreen())));
+                }
+            e.salto = std::max (e.salto, salto);
+            if (salto > limiti::fondoLiscio) e.difetti.add ("tocca il disegno (" + juce::String (salto) + "): " + t.testo);
+        }
         // Fondo vero attorno alle lettere: mediana dei pixel piu' lontani dal colore del testo.
         const auto z = (t.dove * s).getSmallestIntegerContainer().expanded (2).getIntersection (foto.getBounds());
         std::vector<std::pair<double, juce::Colour>> colori;
@@ -537,7 +554,9 @@ Esame esamina (const std::vector<tema::TestoScritto>& scritti, const juce::Image
 
 void testi()
 {
-    titolo ("TESTI: interi, separati, almeno 14 punti, contrasto");
+    titolo ("TESTI: interi, separati, almeno 16 pixel, lontani da tacche e bordi, contrasto");
+    prova (HypnosisCoreEditor::scalaMinima * limiti::scritte >= limiti::scritteRidotte && std::abs (tema::carattereMinimo - limiti::scritte) < 0.001f, "alla finestra piu' piccola le scritte misurano %.1f pixel (limite %.0f)",
+           static_cast<double> (HypnosisCoreEditor::scalaMinima * limiti::scritte), static_cast<double> (limiti::scritteRidotte));
     struct Prova { const char* nome; int larga; double dpi; };
     for (const auto& v : { Prova { "75 %", 924, 1.0 }, { "100 %", 1232, 1.0 }, { "150 %", 1848, 1.0 }, { "200 %", 2464, 1.0 },
                            { "100 % con Windows al 125 %", 1232, 1.25 }, { "100 % con Windows al 150 %", 1232, 1.5 }, { "100 % con Windows al 200 % / Retina", 1232, 2.0 } })
@@ -571,7 +590,17 @@ void testi()
             s.ed->repaint();
             s.lastra().dipingi();
             tema::registroTesti = nullptr;
-            const auto e = esamina (scritti, s.lastra().tela, s.ed->scala() * static_cast<float> (v.dpi));
+            const auto conLettere = s.lastra().tela.createCopy();
+            tema::nascondiTesti = true;          // lo sfondo si rifa' solo se cambia la grandezza
+            s.allarga (v.larga + 4);
+            s.allarga (v.larga);
+            s.ed->repaint();
+            const auto nuda = s.foto();
+            tema::nascondiTesti = false;
+            s.allarga (v.larga + 4);
+            s.allarga (v.larga);
+            const auto e = esamina (scritti, conLettere, s.ed->scala() * static_cast<float> (v.dpi), nuda);
+            totale.salto = std::max (totale.salto, e.salto);
             totale.testi = std::max (totale.testi, e.testi);
             totale.minimo = std::min (totale.minimo, e.minimo);
             totale.contrastoMinimo = std::min (totale.contrastoMinimo, e.contrastoMinimo);
@@ -583,8 +612,8 @@ void testi()
             const auto n = s.p.presets.getPreset (i).nome;
             cartellaProva().getChildFile (n + PresetManager::estensione).deleteFile();
         }
-        prova (totale.difetti.isEmpty() && totale.testi > 45, "%-37s %d testi, %d situazioni; il piu' piccolo %.1f punti (di progetto), contrasto minimo %.2f:1%s%s",
-               v.nome, totale.testi, esami, static_cast<double> (totale.minimo), totale.contrastoMinimo, totale.difetti.isEmpty() ? "" : " -> ", totale.difetti.joinIntoString ("; ").toRawUTF8());
+        prova (totale.difetti.isEmpty() && totale.testi > 45, "%-37s %d testi, %d situazioni; il piu' piccolo %.1f, contrasto minimo %.2f:1, fondo liscio (salto %d)%s%s",
+               v.nome, totale.testi, esami, static_cast<double> (totale.minimo), totale.contrastoMinimo, totale.salto, totale.difetti.isEmpty() ? "" : " -> ", totale.difetti.joinIntoString ("; ").toRawUTF8());
     }
 
     // La prova sa fallire.
@@ -594,21 +623,191 @@ void testi()
         juce::Graphics g (foto);
         g.fillAll (juce::Colour (0xff202226));
         tema::registroTesti = &scritti;
-        tema::scrivi (g, "PICCOLO", { 10, 10, 100, 20 }, tema::carattere (11.0f), tema::bianco);
-        tema::scrivi (g, "TROPPO LUNGO", { 150, 10, 30, 20 }, tema::carattere (14.0f), tema::bianco);
-        tema::scrivi (g, "SOPRA", { 300, 10, 60, 20 }, tema::carattere (14.0f), tema::bianco);
-        tema::scrivi (g, "SOTTO", { 305, 14, 60, 20 }, tema::carattere (14.0f), tema::bianco);
-        tema::scrivi (g, "SBIADITO", { 10, 60, 100, 20 }, tema::carattere (14.0f), juce::Colour (0xff55585c));
+        tema::scrivi (g, "PICCOLO", { 10, 10, 100, 20 }, tema::carattere (15.5f), tema::bianco);
+        tema::scrivi (g, "TROPPO LUNGO", { 150, 10, 30, 20 }, tema::carattere (16.0f), tema::bianco);
+        tema::scrivi (g, "SOPRA", { 300, 10, 60, 20 }, tema::carattere (16.0f), tema::bianco);
+        tema::scrivi (g, "SOTTO", { 305, 14, 60, 20 }, tema::carattere (16.0f), tema::bianco);
+        tema::scrivi (g, "SBIADITO", { 10, 60, 100, 20 }, tema::carattere (16.0f), juce::Colour (0xff55585c));
+        tema::scrivi (g, "TACCA", { 150, 60, 100, 20 }, tema::carattere (16.0f), tema::bianco);
         tema::registroTesti = nullptr;
     }
-    const auto e = esamina (scritti, foto, 1.0f);
+    juce::Image nuda (juce::Image::RGB, 400, 100, true, juce::SoftwareImageType());
+    {
+        juce::Graphics g (nuda);
+        g.fillAll (juce::Colour (0xff202226));
+        g.setColour (juce::Colours::white.withAlpha (0.135f));       // debole come la griglia dello spettro
+        g.fillRect (200, 40, 1, 60);
+    }
+    const auto e = esamina (scritti, foto, 1.0f, nuda);
     const auto d = e.difetti.joinIntoString ("; ");
-    prova (d.contains ("piccolo: PICCOLO") && d.contains ("tagliato: TROPPO") && d.contains ("sovrapposti: SOPRA / SOTTO") && d.contains ("SBIADITO") && e.difetti.size() == 4,
-           "la prova sa fallire: riconosce testo piccolo, tagliato, sovrapposto e sbiadito (%d difetti su 4)", e.difetti.size());
+    prova (d.contains ("piccolo: PICCOLO") && d.contains ("tagliato: TROPPO") && d.contains ("sovrapposti: SOPRA / SOTTO") && d.contains ("SBIADITO") && d.contains ("TACCA") && e.difetti.size() == 5,
+           "la prova sa fallire: riconosce testo piccolo (15,5), tagliato, sovrapposto, sbiadito e sopra una riga (%d difetti su 5)", e.difetti.size());
 }
 
 //==================================================================================
 double sinusoide (double hz, double ampiezza, double t) { return ampiezza * std::sin (2.0 * base::pi * hz * t); }
+
+/** Tutto cio' che compare sopra la finestra: menu, riquadri dei preset, campo del valore, suggerimenti. */
+void testiSopra()
+{
+    titolo ("TESTI di menu, riquadri, campi e suggerimenti; scritte che si possono premere");
+    for (const int larga : { 924, 1232, 2464 })
+    {
+        Scena s;
+        s.allarga (larga);
+        const float k = s.ed->scala(), minimo = limiti::scritte * k - 0.01f;
+        auto* b = s.vista<BarraPreset>();
+        juce::StringArray difetti;
+        const juce::Colour menuFermo = tema::fondoMenu, menuVivo (0xff3a3f46);
+        double contrasto = 100.0;
+        std::vector<tema::TestoScritto> scritti;
+
+        // Menu con un banco aperto.
+        std::vector<tema::TestoScritto> sotto;
+        tema::registroTesti = &sotto;
+        s.ed->repaint();
+        s.lastra().dipingi();
+        b->apriMenu();
+        for (const int t : { juce::KeyPress::downKey, juce::KeyPress::downKey, juce::KeyPress::rightKey, juce::KeyPress::downKey }) s.tasto (t);
+        tema::registroTesti = &scritti;
+        s.ed->repaint();
+        s.lastra().dipingi();
+        tema::registroTesti = nullptr;
+        for (auto* c : s.ed->getChildren())
+            if (dynamic_cast<Pezzo*> (c) == nullptr && c->isVisible() && c->getHeight() > 60 && ! s.ed->getLocalBounds().contains (c->getBounds())) difetti.add ("menu fuori dalla finestra");
+        juce::PopupMenu::dismissAllActiveMenus();
+        gira (30);
+        int voci = 0;
+        for (const auto& t : scritti)
+        {
+            bool gia = false;
+            for (const auto& u : sotto) gia = gia || (u.testo == t.testo && u.dove == t.dove);
+            if (gia) continue;
+            ++voci;
+            const double c = std::min (contrastoDi (t.colore, menuFermo), t.colore == juce::Colours::white ? contrastoDi (t.colore, menuVivo) : 100.0);
+            contrasto = std::min (contrasto, c);
+            if (t.punti < minimo) difetti.add ("piccolo: " + t.testo);
+            if (! t.entra) difetti.add ("tagliato: " + t.testo);
+            if (c < limiti::contrasto) difetti.add ("contrasto: " + t.testo);
+            if (t.testo.endsWith ("...") && ! juce::StringArray { "Save As...", "Rename...", "Delete...", "Import...", "Export..." }.contains (t.testo)) difetti.add ("accorciato: " + t.testo);
+        }
+        prova (difetti.isEmpty() && voci >= 20, "%3d %%: menu, %d voci intere, contrasto minimo %.2f:1 %s", juce::roundToInt (larga / 12.32), voci, contrasto, difetti.joinIntoString ("; ").toRawUTF8());
+
+        // Riquadri: il piu' breve, quelli veri e i nomi piu' lunghi, con e senza spazi.
+        difetti.clear();
+        const juce::String lungo = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", frase = "THE LONGEST PRESET NAME THAT THE FIELD ACCEPTS, SIXTY LETTER";
+        std::vector<Riquadro::Contenuto> casi { { "Save preset as", "Name of the new user preset:", "NOME", "Save", "Cancel", true, false },
+                                                { "Preset", "The preset could not be exported. Check free space and permissions.", {}, "OK", "", false, true } };
+        for (const auto& n : { lungo, frase })
+        {
+            casi.push_back ({ "Rename preset", "New name for \"" + n + "\":", n, "Rename", "Cancel", true, false });
+            casi.push_back ({ "Delete preset", "Move \"" + n + "\" to the trash?", {}, "Delete", "Cancel", false, false });
+            casi.push_back ({ "Replace preset?", "\"" + n + "\" already exists. Replace it with the current settings?", {}, "Replace", "Cancel", false, false });
+        }
+        Esame tutti;
+        for (const auto& c : casi)
+        {
+            Riquadro q (*s.ed, s.ed->getLookAndFeel(), c, [] (bool, const juce::String&) {});
+            s.ed->addAndMakeVisible (q);
+            q.posiziona();
+            scritti.clear();
+            const auto ritrai = [&] (bool nudo)
+            {
+                juce::Image i (juce::Image::RGB, s.ed->getWidth(), s.ed->getHeight(), true, juce::SoftwareImageType());
+                juce::Graphics g (i);
+                tema::nascondiTesti = nudo;
+                tema::registroTesti = nudo ? nullptr : &scritti;
+                q.paintEntireComponent (g, true);
+                tema::registroTesti = nullptr;
+                tema::nascondiTesti = false;
+                return i;
+            };
+            const auto pieno = ritrai (false), nudo = ritrai (true);
+            const auto e = esamina (scritti, pieno, k, nudo);
+            tutti.minimo = std::min (tutti.minimo, e.minimo);
+            tutti.contrastoMinimo = std::min (tutti.contrastoMinimo, e.contrastoMinimo);
+            for (const auto& d : e.difetti) difetti.addIfNotAlreadyThere (d);
+            juce::String letto;
+            for (const auto& t : scritti) letto << t.testo;
+            if (! letto.removeCharacters (" ").contains (c.messaggio.removeCharacters (" "))) difetti.add ("messaggio incompleto: " + c.titolo);
+            if (auto* campo = q.getCampo())
+            {
+                if (campo->getFont().getHeightInPoints() < minimo) difetti.add ("campo del nome piccolo");
+                for (const auto& t : scritti)
+                    if ((t.dove * k).toNearestInt().intersects (campo->getBounds())) difetti.add ("il campo copre: " + t.testo);
+            }
+            s.ed->removeChildComponent (&q);
+        }
+        prova (difetti.isEmpty(), "%3d %%: %d riquadri dei preset, messaggi interi, minimo %.1f, contrasto minimo %.2f:1 %s", juce::roundToInt (larga / 12.32), static_cast<int> (casi.size()),
+               static_cast<double> (tutti.minimo), tutti.contrastoMinimo, difetti.joinIntoString ("; ").toRawUTF8());
+
+        // Campo del valore, suggerimenti, scritte da premere.
+        difetti.clear();
+        int campi = 0, aiuti = 0, premute = 0;
+        for (const auto& [i, dove] : { std::pair<std::size_t, Punto> { par::tension, { 615.3f, 445.0f } }, { par::outputGain, { 481.2f, 594.8f } }, { par::rumbleCutoff, { 911.3f, 404.6f } }, { par::hypnosis, { 122.0f, 307.5f } } })
+        {
+            juce::ignoreUnused (i);
+            scritti.clear();
+            tema::registroTesti = &scritti;
+            tema::Sfondo fermo;
+            fermo.prepara (s.ed->getWidth(), s.ed->getHeight(), k);
+            s.ed->repaint();
+            s.lastra().dipingi();
+            tema::registroTesti = nullptr;
+            s.clic (dove);
+            for (auto* x : s.ed->getChildren())
+                if (auto* t = dynamic_cast<juce::TextEditor*> (x))
+                {
+                    ++campi;
+                    const auto campo = t->getBounds().toFloat() / k;       // copre solo il valore che si sta scrivendo (E030)
+                    for (const auto& q : scritti)
+                        if (const Rett lettere { q.dove.getX(), q.dove.getY() + 0.05f * q.punti, q.dove.getWidth(), 0.711f * q.punti }; ! campo.contains (lettere.getCentre()) && campo.getIntersection (lettere).getHeight() > 0.5f)
+                            difetti.addIfNotAlreadyThere ("il campo del valore copre: " + q.testo);
+                    if (t->getFont().getHeightInPoints() < minimo) difetti.add ("campo del valore piccolo");
+                    if (static_cast<float> (t->getHeight()) < 1.17f * t->getFont().getHeightInPoints() || tema::larghezzaTesto (t->getFont(), "-24.0 dB") > static_cast<float> (t->getWidth() - 4)) difetti.add ("campo del valore stretto");
+                }
+            s.tasto (juce::KeyPress::escapeKey);
+            gira (2);
+        }
+        scritti.clear();
+        tema::registroTesti = &scritti;
+        for (auto* c : s.ed->getChildren())
+            if (auto* z = dynamic_cast<Pezzo*> (c); z != nullptr && z->getTooltip().isNotEmpty())
+            {
+                const auto r = s.ed->getLookAndFeel().getTooltipBounds (z->getTooltip(), z->getBounds().getCentre(), s.ed->getLocalBounds());
+                juce::Image i (juce::Image::RGB, r.getWidth(), r.getHeight(), true, juce::SoftwareImageType());
+                juce::Graphics g (i);
+                s.ed->getLookAndFeel().drawTooltip (g, z->getTooltip(), r.getWidth(), r.getHeight());
+                ++aiuti;
+                if (! s.ed->getLocalBounds().contains (r)) difetti.add ("suggerimento fuori: " + z->getTooltip());
+            }
+        for (const auto& t : scritti)
+            if (t.punti < minimo || ! t.entra) difetti.add ("suggerimento: " + t.testo);
+        scritti.clear();
+        s.ed->repaint();
+        s.lastra().dipingi();
+        tema::registroTesti = nullptr;
+        for (const auto& [scritta, id] : { std::pair<const char*, const char*> { "MIDI", "midiTrigger" }, { "OVERSAMPLE 4X", "oversample4x" }, { "A", "bypass" }, { "B", "bypass" }, { "CHAOS MODE", "chaosMode" }, { "SYNC", "hypnosisSync" },
+                                           { "SUB PHASE LOCK", "subPhaseLock" }, { "CAVITY MODEL:", "cavityOn" }, { "CONCRETE", "cavityModel" }, { "STEEL", "cavityModel" }, { "BUNKER", "cavityModel" }, { "SC AUTO", "scSource" }, { "PITCH MOD", "pitchMod" }, { "PHASE", "phaseMod" } })
+        {
+            bool ok = false;
+            for (const auto& t : scritti)
+                if (t.testo == scritta)
+                {
+                    ok = true;
+                    for (const float f : { 0.02f, 0.5f, 0.98f })      // tutta la parola, non solo il centro
+                    {
+                        const auto* c = s.ed->getComponentAt ((Punto { t.dove.getX() + f * t.dove.getWidth(), t.dove.getCentreY() } * k).roundToInt());
+                        ok = ok && c != nullptr && c->getComponentID().startsWith (id);
+                    }
+                }
+            premute += ok ? 1 : 0;
+            if (! ok) difetti.add (juce::String ("non si preme: ") + scritta);
+        }
+        prova (difetti.isEmpty() && campi == 4 && aiuti >= 20 && premute == 14, "%3d %%: %d campi del valore, %d suggerimenti interi, %d scritte su 14 si premono per tutta la parola %s", juce::roundToInt (larga / 12.32), campi, aiuti, premute,
+               difetti.joinIntoString ("; ").toRawUTF8());
+    }
+}
 
 void spettroELivelli()
 {
@@ -864,9 +1063,9 @@ void preset()
     const bool caricato = scegliPreset ("DEEP BUNKER RUMBLE") && b->getScritta() == "DEEP BUNKER RUMBLE" && std::abs (s.vale (par::tension) - pm.getFactoryValues (pm.getCurrentIndex())[par::tension]) < 1e-5f;
     voceMenu (b->creaMenu(), "DEEP BUNKER RUMBLE", viva, segnata);
     const int qui = pm.getCurrentIndex();
-    s.clic ({ 718.0f, 33.0f });
+    s.clic ({ 740.0f, 33.0f });
     const int dopo = pm.getCurrentIndex();
-    s.clic ({ 512.0f, 33.0f });
+    s.clic ({ 536.0f, 33.0f });
     prova (caricato && segnata && dopo == qui + 1 && pm.getCurrentIndex() == qui, "scelta dal menu con segno sul preset attivo; frecce avanti e indietro con il mouse");
     s.trascina ({ 615.3f, 305.5f }, { 615.3f, 280.0f });
     s.quadro();
@@ -995,6 +1194,39 @@ void stato()
 
 //==================================================================================
 /** E020 - i numeri e la legenda dello spettro non devono mai essere toccati da una curva, con nessun segnale. */
+/** La trasformata della vista contro quella di JUCE, su rumore, alle tre lunghezze usate (48, 96 e 192 kHz). */
+void trasformata()
+{
+    for (const int ordine : { 14, 15, 16 })
+    {
+        const int n = 1 << ordine;
+        const juce::dsp::FFT vera (ordine);
+        Trasformata nostra;
+        nostra.prepara (n);
+        std::vector<juce::dsp::Complex<float>> entra (static_cast<std::size_t> (n)), esce (static_cast<std::size_t> (n));
+        juce::Random caso (4711 + ordine);
+        for (int i = 0; i < n; ++i)
+        {
+            const float a = caso.nextFloat() * 2.0f - 1.0f, b = caso.nextFloat() * 2.0f - 1.0f;
+            entra[static_cast<std::size_t> (i)] = { a, b };
+            nostra.reale()[i] = a;
+            nostra.immaginaria()[i] = b;
+        }
+        vera.perform (entra.data(), esce.data(), false);
+        nostra.esegui();
+        double errore = 0.0, energia = 0.0;
+        for (int i = 0; i < n; ++i)
+        {
+            const auto e = esce[static_cast<std::size_t> (i)];
+            const double dr = static_cast<double> (e.real() - nostra.reale()[i]), di = static_cast<double> (e.imag() - nostra.immaginaria()[i]);
+            errore += dr * dr + di * di;
+            energia += static_cast<double> (std::norm (e));
+        }
+        const double db = 10.0 * std::log10 (errore / energia + 1.0e-30);
+        prova (db < -110.0, "trasformata di %d punti uguale a quella di JUCE: scarto %.1f dB", n, db);
+    }
+}
+
 void numeriDelloSpettro()
 {
     titolo ("SPETTRO: numeri e legenda sempre leggibili, con qualsiasi segnale");
@@ -1170,12 +1402,28 @@ void prestazioni()
         prova (ferma.cpu < limiti::cpuFerma && ferma.mpx <= 0.0 && nascosta.cpu < 0.05 && nascosta.mpx <= 0.0, "          ferma: %.3f %%, zero pixel; finestra ridotta: %.4f %%", ferma.cpu, nascosta.cpu);
     }
     {
-        // Una finestra lenta deve accorgersene: qui il ritmo si abbassa simulando un disegno enorme (dpi 6).
-        Scena s (6.0);
+        // Una finestra lenta deve accorgersene: qui il ritmo si abbassa simulando un disegno enorme (dpi 9).
+        // Con dpi 6 il disegno alleggerito (E027) stava a cavallo della soglia del 30 %: non era piu' una finestra lenta (E029).
+        Scena s (9.0);
         s.metti (par::hypnosis, 1.0f);
         const auto m = usoGrafica (s, 4.0, true);
-        const double quota = m.cpu;
-        prova (quota < 30.0 ? m.fps == 60 : m.fps < 60, "computer in difficolta': con un carico del %.0f %% i quadri al secondo diventano %d", quota, m.fps);
+        prova (m.cpu > 30.0 && m.fps < 60, "computer in difficolta': con un carico del %.0f %% i quadri al secondo diventano %d", m.cpu, m.fps);
+    }
+    for (const int larga : { 1232, 2464 })
+    {
+        // La prova contraria: con un carico normale, anche con la Tension automatizzata, i quadri restano sempre 60.
+        Scena s (1.0);
+        s.allarga (larga);
+        s.metti (par::hypnosis, 1.0f);
+        int minimo = 60;
+        double carico = 0.0;
+        for (int k = 0; k < 12; ++k)
+        {
+            const auto m = usoGrafica (s, 0.5, true, true);
+            minimo = std::min (minimo, m.fps);
+            carico = std::max (carico, m.cpu);
+        }
+        prova (minimo == 60 && carico < 30.0, "carico normale al %d %% (al massimo %.1f %%): in 6 secondi i quadri non scendono mai sotto %d", juce::roundToInt (larga / 12.32), carico, minimo);
     }
     {
         const double prima = memoriaMB();
@@ -1210,6 +1458,23 @@ void salva (const juce::Image& i, const juce::File& f)
     juce::FileOutputStream o (f);
     juce::PNGImageFormat().writeImageToStream (i, o);
 }
+/** Dodici quadri durante l'automazione di Tension, sempre gli stessi: per confrontare due versioni del disegno. */
+void sequenza (const juce::File& dove)
+{
+    dove.createDirectory();
+    for (const auto& [larga, dpi] : { std::pair<int, double> { 1232, 1.0 }, { 1232, 1.5 }, { 2464, 1.0 } })
+    {
+        Scena s (dpi);
+        s.allarga (larga);
+        for (const auto& [i, v] : { std::pair<std::size_t, float> { par::hypnosis, 0.68f }, { par::hypnosisRate, 1.42f }, { par::rumbleMix, 0.65f }, { par::rumbleDuck, 0.82f } }) s.metti (i, v);
+        for (int k = 0; k < 4; ++k)
+        {
+            usoGrafica (s, 0.65, true, true);
+            salva (s.foto(), dove.getChildFile ("q_" + juce::String (larga) + "_" + juce::String (juce::roundToInt (dpi * 100.0)) + "_" + juce::String (k) + ".png"));
+        }
+    }
+}
+
 void foto (const juce::File& dove)
 {
     dove.createDirectory();
@@ -1236,6 +1501,16 @@ void foto (const juce::File& dove)
         salva (s.foto(), dove.getChildFile ("riquadro.png"));
         b->getRiquadro()->chiudi (false);
         gira();
+        {
+            Riquadro q (*s.ed, s.ed->getLookAndFeel(), { "Replace preset?", "\"DEEP BUNKER RUMBLE 2\" already exists. Replace it with the current settings?", {}, "Replace", "Cancel", false, false }, [] (bool, const juce::String&) {});
+            s.ed->addAndMakeVisible (q);
+            q.posiziona();
+            salva (s.foto(), dove.getChildFile ("conferma.png"));
+        }
+        s.clic ({ 911.3f, 404.6f });
+        salva (s.foto(), dove.getChildFile ("campo.png"));
+        s.tasto (juce::KeyPress::escapeKey);
+        gira();
         b->apriMenu();
         for (const int t : { juce::KeyPress::downKey, juce::KeyPress::downKey, juce::KeyPress::rightKey, juce::KeyPress::downKey }) s.tasto (t);
         salva (s.foto(), dove.getChildFile ("menu.png"));
@@ -1256,6 +1531,11 @@ int main (int quanti, char** argomenti)
         foto (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argomenti[2])));
         return 0;
     }
+    if (quanti > 2 && std::strcmp (argomenti[1], "--sequenza") == 0)
+    {
+        sequenza (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argomenti[2])));
+        return 0;
+    }
     if (quanti > 1 && std::strcmp (argomenti[1], "--costi") == 0)
     {
         dettaglio();
@@ -1263,7 +1543,9 @@ int main (int quanti, char** argomenti)
     }
     controlliEParametri();
     testi();
+    testiSopra();
     spettroELivelli();
+    trasformata();
     numeriDelloSpettro();
     attrattore();
     preset();

@@ -241,12 +241,12 @@ namespace
 Rett areaManopola (Punto c, const tema::Forma& f, float yValore)
 {
     const float r = f.arco + f.spessoreArco + f.alone;
-    return Rett (2.0f * r, 2.0f * r).withCentre (c).getUnion (Rett (90.0f, 18.0f).withCentre ({ c.x, yValore }));
+    return Rett (2.0f * r, 2.0f * r).withCentre (c).getUnion (Rett (90.0f, 20.0f).withCentre ({ c.x, yValore }));
 }
 }
 Manopola::Manopola (Finestra& f, std::size_t i, Punto c, const tema::Forma& fo, float yValore, float pt, bool a)
     : Continuo (f, i, areaManopola (c, fo, yValore)), centro (c), forma (fo),
-      testo (Rett (90.0f, pt > 20.0f ? 28.0f : 18.0f).withCentre ({ c.x, yValore })), punti (pt), conArco (a), eGrande (&fo == &tema::grande)
+      testo (Rett (90.0f, pt > 20.0f ? 28.0f : 20.0f).withCentre ({ c.x, yValore })), punti (pt), conArco (a), eGrande (&fo == &tema::grande)
 {
     gradiVisti = tema::gradi (valore01());
 }
@@ -346,7 +346,7 @@ void Manopola::disegna (juce::Graphics& g, float fisica)
     }
     if (! g.clipRegionIntersects (testo.getSmallestIntegerContainer()))
         return;
-    const auto f = tema::carattere (punti, eGrande, eGrande ? 0.92f : 0.94f);
+    const auto f = tema::carattere (punti, eGrande);
     tema::scrivi (g, testoValore(), testo, f, sopraTesto ? juce::Colours::white : eGrande ? juce::Colour (0xffdcdee0) : tema::chiaro);
 }
 
@@ -381,7 +381,7 @@ void Cursore::disegna (juce::Graphics& g, float)
     g.fillRoundedRectangle (Rett (1.9f, 11.0f).withCentre (c), 0.9f);
     // Il nome lascia il posto al valore quando serve leggerlo.
     const bool valore = sopra || isMouseButtonDown() || hasKeyboardFocus (false);
-    tema::scrivi (g, valore ? testoValore() : nome, zonaTesto(), tema::carattere (14.2f, false, 0.89f), valore ? juce::Colours::white : tema::tenue.brighter (0.1f));
+    tema::scrivi (g, valore ? testoValore() : nome, zonaTesto(), tema::carattere (tema::carattereMinimo, false), valore ? juce::Colours::white : tema::tenue.brighter (0.1f));
     segnaFuoco (g, binario.expanded (7.0f, 7.0f), 8.0f);
 }
 
@@ -441,14 +441,14 @@ void Tasto::disegna (juce::Graphics& g, float)
             g.setGradientFill ({ juce::Colour (su ? 0xfffafcfd : 0xff8d9094), c.x, c.y - 6.0f, juce::Colour (su ? 0xffc8d0d6 : 0xff55585d), c.x, c.y + 6.0f, false });
             g.fillEllipse (Rett (12.2f, 12.2f).withCentre (c));
             if (scritta.isNotEmpty())
-                tema::scrivi (g, scritta, a.withTrimmedLeft (39.5f), tema::carattere (14.2f, false, 0.89f),
+                tema::scrivi (g, scritta, a.withTrimmedLeft (36.0f), tema::carattere (tema::carattereMinimo, false),
                               su || sopra ? tema::bianco : tema::tenue.brighter (0.1f), juce::Justification::centredLeft);
             segnaFuoco (g, p.expanded (2.5f), 10.0f);
             break;
         }
         case Stile::pulsante:
             pulsante (a.reduced (1.6f), su);
-            tema::scrivi (g, scritta, a, tema::carattere (14.0f, su, 0.88f), su ? scura : juce::Colour (0xffcfd1d4));
+            tema::scrivi (g, scritta, a, tema::carattere (tema::carattereMinimo, su), su ? scura : juce::Colour (0xffdcdee1));
             segnaFuoco (g, a.reduced (0.6f), 5.0f);
             break;
 
@@ -465,9 +465,9 @@ void Tasto::disegna (juce::Graphics& g, float)
             conAlone (g, q, alto, 3.0f, 0.5f);
             g.setGradientFill ({ alto, 0.0f, scelta.getY(), basso, 0.0f, scelta.getBottom(), false });
             g.fillPath (q);
-            const auto f = tema::carattere (15.0f, true, 0.95f);
-            tema::scrivi (g, "A", sinistra, f, su ? juce::Colour (0xffb4b7bb) : scura);
-            tema::scrivi (g, "B", destra, f, su ? juce::Colour (0xff160605) : juce::Colour (0xffb4b7bb));
+            const auto f = tema::carattere (tema::carattereMinimo, true);
+            tema::scrivi (g, "A", sinistra, f, su ? juce::Colour (0xffd3d6da) : scura);
+            tema::scrivi (g, "B", destra, f, su ? juce::Colour (0xff160605) : juce::Colour (0xffd3d6da));
             segnaFuoco (g, a.reduced (0.6f), 5.0f);
             break;
         }
@@ -488,7 +488,7 @@ void Tasto::disegna (juce::Graphics& g, float)
             g.strokePath (arcoSu, juce::PathStrokeType (1.25f));
             g.fillEllipse (Rett (2.4f, 2.4f).withCentre ({ x + 5.6f, y + 1.6f }));
             g.fillRect (Rett { x + 5.1f, y + 1.8f, 1.0f, 2.8f });
-            tema::scrivi (g, scritta, a.withTrimmedLeft (22.6f), tema::carattere (14.0f, false, 0.89f), sopra ? juce::Colours::white : su ? tema::bianco : tema::tenue.brighter (0.1f), juce::Justification::centredLeft);
+            tema::scrivi (g, scritta, a.withTrimmedLeft (22.6f), tema::carattere (tema::carattereMinimo, false), sopra ? juce::Colours::white : su ? tema::bianco : tema::tenue.brighter (0.1f), juce::Justification::centredLeft);
             segnaFuoco (g, a, 5.0f);
             break;
         }
@@ -514,7 +514,7 @@ void Tasto::disegna (juce::Graphics& g, float)
             b.addRoundedRectangle (x + 34.5f, y - 7.0f, 5.4f, 14.0f, 1.3f);
             if (su) conAlone (g, b, barra.withMultipliedAlpha (vita), 2.4f, 0.6f);
             else  { g.setColour (barra); g.fillPath (b); }
-            tema::scrivi (g, scritta, a.withTrimmedLeft (50.5f), tema::carattere (14.0f, false, 0.87f), sopra ? juce::Colours::white : su ? tema::bianco : tema::tenue, juce::Justification::centredLeft);
+            tema::scrivi (g, scritta, a.withTrimmedLeft (50.5f), tema::carattere (tema::carattereMinimo, false), sopra ? juce::Colours::white : su ? tema::bianco : tema::tenue, juce::Justification::centredLeft);
             segnaFuoco (g, a, 5.0f);
             break;
         }
@@ -547,8 +547,8 @@ void VoceScelta::disegna (juce::Graphics& g, float)
 {
     const bool si = scelta(), cavita = finestra.motore().apvts.getRawParameterValue (par::voci[par::cavityOn].id)->load() > 0.5f;
     const auto a = getArea();
-    const auto f = tema::carattere (14.0f, true, 0.88f);
-    tema::scrivi (g, scritta, a, f, sopra ? juce::Colours::white : si ? tema::bianco : juce::Colour (0xff93969a));
+    const auto f = tema::carattere (tema::carattereMinimo, si);
+    tema::scrivi (g, scritta, a, f, sopra ? juce::Colours::white : si ? tema::bianco : juce::Colour (0xffb3b6ba));
     if (si)
     {
         const float l = tema::larghezzaTesto (f, scritta);
@@ -620,7 +620,7 @@ void SceltaChiave::disegna (juce::Graphics& g, float)
     if (segnale) conAlone (g, p, tema::rosso, 3.0f, 1.2f);
     else       { g.setColour (juce::Colour (0xff4b4e53)); g.fillPath (p); }
     const char* nomi[] { "SC AUTO", "SC INTERNAL", "SC EXTERNAL" };
-    tema::scrivi (g, nomi[juce::jlimit (0, 2, scelta())], a.withTrimmedLeft (18.0f).withTrimmedRight (13.0f), tema::carattere (14.0f, false, 0.85f),
+    tema::scrivi (g, nomi[juce::jlimit (0, 2, scelta())], a.withTrimmedLeft (18.0f).withTrimmedRight (13.0f), tema::carattere (tema::carattereMinimo, false),
                   sopra ? juce::Colours::white : tema::chiaro);
     juce::Path v;
     v.addTriangle (a.getRight() - 11.0f, c.y - 1.8f, a.getRight() - 5.0f, c.y - 1.8f, a.getRight() - 8.0f, c.y + 2.2f);

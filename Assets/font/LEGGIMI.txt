@@ -1,6 +1,7 @@
 Font inclusi nel plugin HYPNOSIS CORE
-- Roboto Regular e Roboto Medium (Google / Christian Robertson), Apache License 2.0: testo in
+- Roboto Condensed Regular e Bold (Google / Christian Robertson), Apache License 2.0: testo in
   LICENZA-Roboto-Apache-2.0.txt. Compatibile con la AGPLv3. File non modificati, presi dalla
   copia ufficiale distribuita da Google con Flutter gia' presente sul PC (nessuno scaricamento).
+- Roboto Medium (stessa licenza) serve solo alle immagini del programma di installazione.
 - I titoli squadrati (HYPNOSIS CORE, HYPNOTIC ENGINE, TENSION, RUMBLE SHAPER) NON sono un font:
   sono lettere disegnate da noi in vettoriale (Source/Tema.cpp).

@@ -13,7 +13,31 @@ using tema::Punto;
 namespace
 {
 constexpr float largoRiquadro = 430.0f;
-Rett areaPannello (const Riquadro::Contenuto& c) { return Rett (largoRiquadro, c.conTesto ? 196.0f : 172.0f).withCentre ({ tema::larghezza * 0.5f, 300.0f }); }
+constexpr float altaRiga = 21.0f;
+
+/** A capo fra le parole; una parola piu' lunga della riga si spezza. Il messaggio si legge sempre intero. */
+juce::StringArray righe (const juce::String& messaggio)
+{
+    const auto f = tema::carattere (tema::carattereMinimo);
+    const float l = largoRiquadro - 40.0f;
+    juce::StringArray r;
+    juce::String resto = messaggio.trim();
+    while (resto.isNotEmpty())
+    {
+        int n = resto.length();
+        while (n > 1 && tema::larghezzaTesto (f, resto.substring (0, n)) > l)
+        {
+            const int spazio = resto.substring (0, n).trimEnd().lastIndexOfChar (' ');
+            n = spazio > 0 ? spazio : n - 1;
+        }
+        r.add (resto.substring (0, n).trimEnd());
+        resto = resto.substring (n).trimStart();
+    }
+    return r;
+}
+/** Le righe oltre la seconda allungano il riquadro. */
+float extra (const Riquadro::Contenuto& c) { return altaRiga * static_cast<float> (juce::jmax (0, righe (c.messaggio).size() - (c.conTesto ? 1 : 2))); }
+Rett areaPannello (const Riquadro::Contenuto& c) { return Rett (largoRiquadro, (c.conTesto ? 196.0f : 172.0f) + extra (c)).withCentre ({ tema::larghezza * 0.5f, 300.0f }); }
 }
 Riquadro::Bottone::Bottone (Riquadro& p, Finestra& f, Rett a, bool s) : Pezzo (f, a), padre (p), si (s)
 {
@@ -34,7 +58,7 @@ void Riquadro::Bottone::disegna (juce::Graphics& g, float)
     g.fillRoundedRectangle (r, 4.5f);
     g.setColour (juce::Colours::white.withAlpha (hasKeyboardFocus (false) ? 0.95f : 0.18f));
     g.drawRoundedRectangle (r, 4.5f, hasKeyboardFocus (false) ? 1.6f : 1.0f);
-    tema::scrivi (g, si ? padre.contenuto.si : padre.contenuto.no, r, tema::carattere (15.0f, true, 0.92f), forte ? juce::Colour (0xff141619) : tema::bianco);
+    tema::scrivi (g, si ? padre.contenuto.si : padre.contenuto.no, r, tema::carattere (tema::carattereMinimo, true), forte ? juce::Colour (0xff141619) : tema::bianco);
 }
 void Riquadro::Bottone::mouseUp (const juce::MouseEvent& e)
 {
@@ -85,9 +109,9 @@ void Riquadro::resized()
     const float k = finestra.scala();
     if (contenuto.conTesto)
     {
-        campo.applyFontToAllText (tema::carattere (16.0f * k, false, 0.95f));
+        campo.applyFontToAllText (tema::carattere (tema::carattereMinimo * k));
         campo.setIndents (juce::roundToInt (9.0f * k), 0);
-        campo.setBounds ((Rett { pannello.getX() + 20.0f, pannello.getY() + 88.0f, pannello.getWidth() - 40.0f, 34.0f } * k).toNearestInt());
+        campo.setBounds ((Rett { pannello.getX() + 20.0f, pannello.getY() + 88.0f + extra (contenuto), pannello.getWidth() - 40.0f, 34.0f } * k).toNearestInt());
     }
     bSi.posiziona();
     bNo.posiziona();
@@ -133,25 +157,20 @@ void Riquadro::disegna (juce::Graphics& g, float)
     g.setColour (juce::Colour (0xff54585e));
     g.drawRoundedRectangle (pannello.reduced (0.5f), 7.5f, 1.0f);
     const float x = pannello.getX() + 20.0f, l = pannello.getWidth() - 40.0f;
-    const auto ft = tema::carattere (18.0f, true, 0.92f);
+    const auto ft = tema::carattere (18.0f, true);
     tema::scrivi (g, tema::accorcia (ft, contenuto.titolo, l), { x, pannello.getY() + 16.0f, l, 24.0f }, ft, tema::bianco, juce::Justification::centredLeft);
 
-    // Messaggio su due righe al massimo.
-    const auto f = tema::carattere (15.0f, false, 0.93f);
-    juce::String resto = contenuto.messaggio;
-    for (int riga = 0; riga < 2 && resto.isNotEmpty(); ++riga)
+    const auto f = tema::carattere (tema::carattereMinimo);
+    float y = pannello.getY() + 46.0f;
+    for (const auto& t : righe (contenuto.messaggio))
     {
-        juce::String t = resto;
-        if (riga == 0)
-            while (tema::larghezzaTesto (f, t) > l && t.containsChar (' '))
-                t = t.upToLastOccurrenceOf (" ", false, false);
-        resto = resto.substring (t.length()).trimStart();
-        tema::scrivi (g, tema::accorcia (f, t, l), { x, pannello.getY() + 46.0f + 20.0f * static_cast<float> (riga), l, 20.0f }, f, tema::chiaro, juce::Justification::centredLeft);
+        tema::scrivi (g, t, { x, y, l, altaRiga }, f, tema::chiaro, juce::Justification::centredLeft);
+        y += altaRiga;
     }
 }
 
 //--- BarraPreset ------------------------------------------------------------------------------------
-BarraPreset::BarraPreset (Finestra& f, juce::LookAndFeel& lf) : Pezzo (f, { 498.0f, 19.0f, 236.0f, 29.0f }), presets (f.motore().presets), aspetto (lf)
+BarraPreset::BarraPreset (Finestra& f, juce::LookAndFeel& lf) : Pezzo (f, { 522.0f, 19.0f, 232.0f, 29.0f }), presets (f.motore().presets), aspetto (lf)
 {
     setComponentID ("preset");
     setTitle ("Preset");
@@ -195,7 +214,7 @@ void BarraPreset::disegna (juce::Graphics& g, float)
         g.setColour (sopra == v ? juce::Colours::white : juce::Colour (0xffb9bcc0));
         g.strokePath (p, juce::PathStrokeType (1.5f));
     }
-    const auto f = tema::carattere (14.8f, true, 0.94f);
+    const auto f = tema::carattere (tema::carattereMinimo, true);
     const Rett spazio = a.reduced (31.0f, 0.0f);
     const juce::String segno = modificato ? " *" : "";
     const float ls = tema::larghezzaTesto (f, segno);

@@ -8,6 +8,7 @@
 //==============================================================================
 #include "Controlli.h"
 
+#include <cstdint>
 #include <juce_dsp/juce_dsp.h>
 
 namespace hypnosis
@@ -60,10 +61,27 @@ private:
     juce::Image uscita;
     juce::Point<int> origine;
     std::vector<float> forma, alone, riga;           // fantasma gia' unito al suo alone; righe di lavoro
-    std::vector<int> tabella;
+    struct Velo { std::uint32_t resto, estremi, mezzo; };      // quanto resta del fondo, quanto si aggiunge ai canali
+    std::vector<Velo> tabella;
 };
 
 //==============================================================================
+/** Trasformata veloce complessa, lunghezza potenza di due (E027). Stesso risultato di juce::dsp::FFT, che senza librerie
+    esterne pesava da sola piu' di ogni altra voce: la prova della grafica confronta le due. */
+class Trasformata
+{
+public:
+    void prepara (int quanti);
+    float* reale() noexcept                          { return re.data(); }
+    float* immaginaria() noexcept                    { return im.data(); }
+    void esegui();
+private:
+    struct Giro { std::array<float, 3> c, s; };
+    int n = 0;
+    std::vector<float> re, im, re2, im2;
+    std::vector<Giro> giri;
+};
+
 /** Spettro calibrato: un seno a 0 dBFS vale 0 dB. Finestra di Hann, circa 3 Hz di risoluzione. */
 class Analisi
 {
@@ -80,10 +98,14 @@ public:
 private:
     double fs = 0.0;
     int n = 0, scrittura = 0, nuovi = 0;
-    std::unique_ptr<juce::dsp::FFT> fft;
+    struct Cima { float potenza = 0.0f; double dove = 0.0; bool vera = false; };
+    struct Riga { float db = fondo, cimaDb = fondo; Cima cima; };
+    static float inDb (float potenza);
+    Cima cima (int quale, int k) const;
+    Trasformata fft;
+    std::array<std::vector<Riga>, 2> bassi;
     std::array<std::vector<float>, 2> anello, potenza;
     std::vector<float> finestra;
-    std::vector<juce::dsp::Complex<float>> entra, esce;
 };
 
 class VistaSpettro : public Pezzo
@@ -108,7 +130,7 @@ private:
         float inDb (double hz) const;
         double ix = 0.0, ic = 0.0, iq = 0.0, g2 = 0.0;
     };
-    std::vector<double> hzColonna;
+    std::vector<double> hzBordo, hzColonna;
     Analisi analisi;
     std::array<std::vector<float>, 2> bersaglio, mostrato;
     std::vector<float> filtro, letti[2];

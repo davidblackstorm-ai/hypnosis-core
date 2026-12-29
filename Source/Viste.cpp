@@ -5,6 +5,14 @@
 #include "Viste.h"
 
 #include <cmath>
+#include <cstring>
+
+#if defined (__SSE2__) || defined (_M_X64)
+ #include <emmintrin.h>
+ #define HYPNOSIS_SSE 1
+#else
+ #define HYPNOSIS_SSE 0
+#endif
 
 namespace hypnosis
 {
@@ -104,7 +112,13 @@ VistaAttrattore::VistaAttrattore (Finestra& f) : Pezzo (f, tema::grigliaAttr)
     coda.reserve (1024);
     tabella.resize (1025);
     for (std::size_t i = 0; i < tabella.size(); ++i)
-        tabella[i] = std::min (246, static_cast<int> (256.0f * (1.0f - std::exp (-static_cast<float> (i) / 128.0f))));        // 0 .. 8
+    {
+        const auto a = static_cast<std::uint32_t> (std::min (246, static_cast<int> (256.0f * (1.0f - std::exp (-static_cast<float> (i) / 128.0f)))));        // 0 .. 8
+        const juce::PixelRGB colore = [] { juce::PixelRGB c; c.setARGB (255, 214, 226, 234); return c; }();
+        std::array<juce::uint8, 4> byte {};
+        std::memcpy (byte.data(), &colore, 3);                // ordine dei canali del sistema
+        tabella[i] = { 256u - a, (static_cast<std::uint32_t> (byte[0]) | static_cast<std::uint32_t> (byte[2]) << 16) * a, static_cast<std::uint32_t> (byte[1]) * a };
+    }
     setTitle ("Attractor");
     setTooltip ("The chaotic orbit that moves the sound right now. It freezes when Hypnosis is at zero or in B.");
 }
@@ -262,7 +276,6 @@ void VistaAttrattore::disegna (juce::Graphics& g, float)
         const int wa = scia.wa;
         for (int y = 0; y < h; ++y)
         {
-            std::memcpy (a.getLinePointer (y), da.getLinePointer (y), static_cast<std::size_t> (w * 3));
             const float v = (static_cast<float> (y) + 0.5f) * passo;
             const int ja = juce::jlimit (0, scia.ha - 2, static_cast<int> (v));
             const float fy = juce::jlimit (0.0f, 1.0f, v - static_cast<float> (ja));
@@ -281,10 +294,18 @@ void VistaAttrattore::disegna (juce::Graphics& g, float)
             }
             for (int i = 0; i < w; ++i)
                 lu[i] = 128.0f * (kScia * (ps[i] + lu[i]) + kFant * pf[i]);
-            auto* px = reinterpret_cast<juce::PixelRGB*> (a.getLinePointer (y));
-            for (int i = 0; i < w; ++i)
-                if (const int k = std::min (1024, static_cast<int> (lu[i])); k > 0)
-                    accendi (px + i, 214, 226, 234, tabella[static_cast<std::size_t> (k)]);
+            // Fondo -> uscita in un solo passaggio: due canali per moltiplicazione, stessi arrotondamenti di "accendi".
+            const juce::uint8* sotto = da.getLinePointer (y);
+            juce::uint8* sopra = a.getLinePointer (y);
+            const Velo* velo = tabella.data();
+            for (int i = 0; i < w; ++i, sotto += 3, sopra += 3)
+            {
+                const Velo& t = velo[static_cast<int> (std::min (1024.0f, lu[i]))];
+                const std::uint32_t estremi = ((static_cast<std::uint32_t> (sotto[0]) | static_cast<std::uint32_t> (sotto[2]) << 16) * t.resto + t.estremi) >> 8;
+                sopra[0] = static_cast<juce::uint8> (estremi);
+                sopra[1] = static_cast<juce::uint8> ((sotto[1] * t.resto + t.mezzo) >> 8);
+                sopra[2] = static_cast<juce::uint8> (estremi >> 16);
+            }
         }
     }
     tema::posa (g, uscita, origine, s);
@@ -301,6 +322,96 @@ void VistaAttrattore::disegna (juce::Graphics& g, float)
     }
 }
 
+//--- Trasformata ------------------------------------------------------------------------------------
+void Trasformata::prepara (int quanti)
+{
+    n = quanti;
+    const auto nn = static_cast<std::size_t> (n);
+    for (auto* v : { &re, &im, &re2, &im2 })
+        v->assign (nn, 0.0f);
+    giri.clear();
+    for (int l = n; l >= 4; l /= 4)
+        for (int p = 0; p < l / 4; ++p)
+        {
+            Giro g {};
+            for (std::size_t k = 0; k < 3; ++k)
+            {
+                const double a = -juce::MathConstants<double>::twoPi * static_cast<double> (p) * static_cast<double> (k + 1) / static_cast<double> (l);
+                g.c[k] = static_cast<float> (std::cos (a));
+                g.s[k] = static_cast<float> (std::sin (a));
+            }
+            giri.push_back (g);
+        }
+}
+namespace
+{
+/** Una farfalla a quattro ripetuta "s" volte. Quattro vettori in fila: il compilatore usa da solo i registri larghi. */
+void farfalla (const float* xr, const float* xi, float* yr, float* yi, int salto, int s, const std::array<float, 3>& c, const std::array<float, 3>& d) noexcept
+{
+    const float c1 = c[0], c2 = c[1], c3 = c[2], d1 = d[0], d2 = d[1], d3 = d[2];
+    const float *ar = xr, *br = xr + salto, *cr = xr + 2 * salto, *er = xr + 3 * salto, *ai = xi, *bi = xi + salto, *ci = xi + 2 * salto, *ei = xi + 3 * salto;
+    float *pr = yr, *qr = yr + s, *rr = yr + 2 * s, *tr = yr + 3 * s, *pi = yi, *qi = yi + s, *ri = yi + 2 * s, *ti = yi + 3 * s;
+    const auto una = [&] (int i)
+    {
+        const float acr = ar[i] + cr[i], aci = ai[i] + ci[i], amr = ar[i] - cr[i], ami = ai[i] - ci[i];
+        const float ber = br[i] + er[i], bei = bi[i] + ei[i], bmr = bi[i] - ei[i], bmi = er[i] - br[i];       // -i (b - e)
+        const float ur = amr + bmr, ui = ami + bmi, vr = acr - ber, vi = aci - bei, wr = amr - bmr, wi = ami - bmi;
+        pr[i] = acr + ber;          pi[i] = aci + bei;
+        qr[i] = ur * c1 - ui * d1;  qi[i] = ur * d1 + ui * c1;
+        rr[i] = vr * c2 - vi * d2;  ri[i] = vr * d2 + vi * c2;
+        tr[i] = wr * c3 - wi * d3;  ti[i] = wr * d3 + wi * c3;
+    };
+    int i = 0;
+   #if HYPNOSIS_SSE
+    const __m128 C1 = _mm_set1_ps (c1), C2 = _mm_set1_ps (c2), C3 = _mm_set1_ps (c3), D1 = _mm_set1_ps (d1), D2 = _mm_set1_ps (d2), D3 = _mm_set1_ps (d3);
+    for (; i + 4 <= s; i += 4)
+    {
+        const __m128 Ar = _mm_loadu_ps (ar + i), Ai = _mm_loadu_ps (ai + i), Br = _mm_loadu_ps (br + i), Bi = _mm_loadu_ps (bi + i);
+        const __m128 Cr = _mm_loadu_ps (cr + i), Ci = _mm_loadu_ps (ci + i), Er = _mm_loadu_ps (er + i), Ei = _mm_loadu_ps (ei + i);
+        const __m128 acr = _mm_add_ps (Ar, Cr), aci = _mm_add_ps (Ai, Ci), amr = _mm_sub_ps (Ar, Cr), ami = _mm_sub_ps (Ai, Ci);
+        const __m128 ber = _mm_add_ps (Br, Er), bei = _mm_add_ps (Bi, Ei), bmr = _mm_sub_ps (Bi, Ei), bmi = _mm_sub_ps (Er, Br);
+        const __m128 ur = _mm_add_ps (amr, bmr), ui = _mm_add_ps (ami, bmi), vr = _mm_sub_ps (acr, ber), vi = _mm_sub_ps (aci, bei), wr = _mm_sub_ps (amr, bmr), wi = _mm_sub_ps (ami, bmi);
+        _mm_storeu_ps (pr + i, _mm_add_ps (acr, ber));
+        _mm_storeu_ps (pi + i, _mm_add_ps (aci, bei));
+        _mm_storeu_ps (qr + i, _mm_sub_ps (_mm_mul_ps (ur, C1), _mm_mul_ps (ui, D1)));
+        _mm_storeu_ps (qi + i, _mm_add_ps (_mm_mul_ps (ur, D1), _mm_mul_ps (ui, C1)));
+        _mm_storeu_ps (rr + i, _mm_sub_ps (_mm_mul_ps (vr, C2), _mm_mul_ps (vi, D2)));
+        _mm_storeu_ps (ri + i, _mm_add_ps (_mm_mul_ps (vr, D2), _mm_mul_ps (vi, C2)));
+        _mm_storeu_ps (tr + i, _mm_sub_ps (_mm_mul_ps (wr, C3), _mm_mul_ps (wi, D3)));
+        _mm_storeu_ps (ti + i, _mm_add_ps (_mm_mul_ps (wr, D3), _mm_mul_ps (wi, C3)));
+    }
+   #endif
+    for (; i < s; ++i)
+        una (i);
+}
+} // namespace
+
+/** Algoritmo di Stockham a passi di quattro: nessun riordino finale, memoria percorsa in fila. */
+void Trasformata::esegui()
+{
+    std::size_t g = 0;
+    int l = n, s = 1;
+    for (; l >= 4; l /= 4, s *= 4)
+    {
+        const int m = l / 4;
+        for (int p = 0; p < m; ++p, ++g)
+            farfalla (re.data() + s * p, im.data() + s * p, re2.data() + 4 * s * p, im2.data() + 4 * s * p, s * m, s, giri[g].c, giri[g].s);
+        re.swap (re2);
+        im.swap (im2);
+    }
+    if (l == 2)
+    {
+        for (int i = 0; i < s; ++i)
+        {
+            const auto a = static_cast<std::size_t> (i), b = static_cast<std::size_t> (i + s);
+            re2[a] = re[a] + re[b];  im2[a] = im[a] + im[b];
+            re2[b] = re[a] - re[b];  im2[b] = im[a] - im[b];
+        }
+        re.swap (re2);
+        im.swap (im2);
+    }
+}
+
 //--- Analisi --------------------------------------------------------------------------------------
 void Analisi::prepara (double sampleRate)
 {
@@ -309,15 +420,15 @@ void Analisi::prepara (double sampleRate)
     fs = sampleRate;
     const int ordine = fs <= 50000.0 ? 14 : fs <= 100000.0 ? 15 : 16;      // sempre circa un terzo di secondo
     n = 1 << ordine;
-    fft = std::make_unique<juce::dsp::FFT> (ordine);
+    fft.prepara (n);
     const auto nn = static_cast<std::size_t> (n);
     finestra.resize (nn);
     for (std::size_t i = 0; i < nn; ++i)
         finestra[i] = static_cast<float> (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * static_cast<double> (i) / n));
     for (auto& a : anello) a.assign (nn, 0.0f);
     for (auto& p : potenza) p.assign (nn / 2 + 1, 0.0f);
-    entra.assign (nn, {});
-    esce.assign (nn, {});
+    // Oltre questa riga ogni colonna dello spettro copre almeno due righe: li' basta la cima piu' alta.
+    for (auto& b : bassi) b.assign (static_cast<std::size_t> (std::min (n / 2, 400)) + 1, {});
     scrittura = nuovi = 0;
 }
 void Analisi::aggiungi (const float* u, const float* r, int quanti)
@@ -336,63 +447,85 @@ bool Analisi::calcola (bool subito)
         return false;
     nuovi = 0;
     // Una sola trasformata per due segnali: uscita nella parte reale, rumble in quella immaginaria.
-    for (int i = 0; i < n; ++i)
+    const auto copia = [this] (const std::vector<float>& da, float* a)
     {
-        const auto k = static_cast<std::size_t> ((scrittura + i) & (n - 1)), j = static_cast<std::size_t> (i);
-        entra[j] = { anello[0][k] * finestra[j], anello[1][k] * finestra[j] };
-    }
-    fft->perform (entra.data(), esce.data(), false);
+        const int coda = n - scrittura;                       // l'anello si legge in due pezzi, senza maschere
+        const float *x = da.data() + scrittura, *y = da.data(), *f = finestra.data();
+        for (int i = 0; i < coda; ++i)      a[i] = x[i] * f[i];
+        for (int i = 0; i < scrittura; ++i) a[coda + i] = y[i] * f[coda + i];
+    };
+    copia (anello[0], fft.reale());
+    copia (anello[1], fft.immaginaria());
+    fft.esegui();
+    const float *xr = fft.reale(), *xi = fft.immaginaria();
     const float norma = 4.0f / static_cast<float> (n);          // Hann: un seno di ampiezza 1 vale 1
     for (int k = 0; k <= n / 2; ++k)
     {
-        const auto a = esce[static_cast<std::size_t> (k)], b = std::conj (esce[static_cast<std::size_t> ((n - k) & (n - 1))]);
-        const float re = a.real() + b.real(), im = a.imag() + b.imag(), rd = a.real() - b.real(), id = a.imag() - b.imag(), p = 0.25f * norma * norma;
+        const int j = (n - k) & (n - 1);
+        const float re = xr[k] + xr[j], im = xi[k] - xi[j], rd = xr[k] - xr[j], id = xi[k] + xi[j], p = 0.25f * norma * norma;
         potenza[0][static_cast<std::size_t> (k)] = p * (re * re + im * im);
         potenza[1][static_cast<std::size_t> (k)] = p * (rd * rd + id * id);
     }
+    // Decibel e cime delle righe basse servono a molte colonne: si calcolano una volta sola.
+    for (std::size_t q = 0; q < 2; ++q)
+        for (std::size_t k = 0; k < bassi[q].size(); ++k)
+        {
+            const auto c = cima (static_cast<int> (q), static_cast<int> (k));
+            bassi[q][k] = { inDb (potenza[q][k]), inDb (c.potenza), c };
+        }
     return true;
+}
+float Analisi::inDb (float p) { return 10.0f * std::log10 (p + 1.0e-13f); }
+
+/** Un seno fra due righe: dal rapporto con la riga vicina piu' alta si ricava la posizione vera e, con la
+    forma esatta della finestra di Hann, la sua altezza (errore sotto 0,01 dB). */
+Analisi::Cima Analisi::cima (int quale, int k) const
+{
+    const auto& d = potenza[static_cast<std::size_t> (quale)];
+    const auto in = [&d, this] (int i) { return d[static_cast<std::size_t> (juce::jlimit (0, n / 2, i))]; };
+    const float prima = in (k - 1), b = in (k), dopo = in (k + 1), v = std::max (prima, dopo);
+    if (b <= 1.0e-13f || v > b)
+        return { b, static_cast<double> (k), false };
+    const float a = std::sqrt (v / b), s = std::max (0.0f, (2.0f * a - 1.0f) / (a + 1.0f)), s2 = s * s;
+    return { b * std::exp (s2 * (1.28987f + 0.0824f * s2)), k + static_cast<double> (dopo > prima ? s : -s), true };
 }
 float Analisi::livello (int quale, double f0, double f1) const
 {
     if (n == 0)
         return fondo;
     const auto& d = potenza[static_cast<std::size_t> (quale)];
+    const auto& pronte = bassi[static_cast<std::size_t> (quale)];
     const int ultimo = n / 2;
-    const auto in = [&d, ultimo] (int k) { return d[static_cast<std::size_t> (juce::jlimit (0, ultimo, k))]; };
-    const auto inDb = [] (float p) { return 10.0f * std::log10 (p + 1.0e-13f); };
-    // Un seno fra due righe: dal rapporto con la riga vicina piu' alta si ricava la posizione vera e, con la
-    // forma esatta della finestra di Hann, la sua altezza (errore sotto 0,01 dB).
-    struct Cima { float potenza; double dove; bool vera; };
-    const auto cima = [&in] (int k) -> Cima
-    {
-        const float prima = in (k - 1), b = in (k), dopo = in (k + 1), v = std::max (prima, dopo);
-        if (b <= 1.0e-13f || v > b)
-            return { b, static_cast<double> (k), false };
-        const float a = std::sqrt (v / b), s = std::max (0.0f, (2.0f * a - 1.0f) / (a + 1.0f)), s2 = s * s;
-        return { b * std::exp (s2 * (1.28987f + 0.0824f * s2)), k + static_cast<double> (dopo > prima ? s : -s), true };
-    };
     const double p0 = f0 * n / fs, p1 = f1 * n / fs;
     if (p0 > ultimo)
         return fondo;
     float m = 0.0f;
     for (int k = static_cast<int> (std::ceil (p0)); k <= std::min (ultimo, static_cast<int> (std::floor (p1))); ++k)
-        m = std::max (m, in (k) > m ? cima (k).potenza : 0.0f);
+        m = std::max (m, d[static_cast<std::size_t> (k)] > m ? cima (quale, k).potenza : 0.0f);
     if (p1 - p0 >= 2.0)
         return std::max (fondo, inDb (m));
     // Nei bassi una colonna e' piu' stretta di una riga: curva morbida fra le righe e, vicino a una
     // cima, la forma vera della finestra: un seno ha una punta sola, nel punto giusto.
+    const auto riga = [&] (int k) -> Riga
+    {
+        k = juce::jlimit (0, ultimo, k);
+        if (k < static_cast<int> (pronte.size()))
+            return pronte[static_cast<std::size_t> (k)];
+        const auto c = cima (quale, k);
+        return { inDb (d[static_cast<std::size_t> (k)]), inDb (c.potenza), c };
+    };
     const auto fra = [&] (double p)
     {
         p = juce::jlimit (0.0, static_cast<double> (ultimo), p);
         const int k = static_cast<int> (p);
-        const float t = static_cast<float> (p - k), a = inDb (in (k - 1)), b = inDb (in (k)), c = inDb (in (k + 1)), e = inDb (in (k + 2));
+        const auto r0 = riga (k), r1 = riga (k + 1);
+        const float t = static_cast<float> (p - k), a = riga (k - 1).db, b = r0.db, c = r1.db, e = riga (k + 2).db;
         float v = b + 0.5f * t * (c - a + t * (2.0f * a - 5.0f * b + 4.0f * c - e + t * (3.0f * (b - c) + e - a)));
-        const auto c0 = cima (k), c1 = cima (k + 1);
-        v = std::min (v, inDb (std::max (c0.potenza, c1.potenza)));
-        for (const auto& q : { c0, c1 })
-            if (const float d2 = static_cast<float> ((p - q.dove) * (p - q.dove)); q.vera && d2 < 1.0f)
+        v = std::min (v, std::max (r0.cimaDb, r1.cimaDb));
+        for (const auto* q : { &r0, &r1 })
+            if (const float d2 = static_cast<float> ((p - q->cima.dove) * (p - q->cima.dove)); q->cima.vera && d2 < 1.0f)
             {
-                const float lobo = inDb (q.potenza) - d2 * (5.602f + 0.357f * d2);
+                const float lobo = q->cimaDb - d2 * (5.602f + 0.357f * d2);
                 v = lobo + d2 * (v - lobo);
             }
         return v;
@@ -410,6 +543,8 @@ VistaSpettro::VistaSpettro (Finestra& f) : Pezzo (f, tema::graficoSp)
     filtro.assign (static_cast<std::size_t> (colonne), Analisi::fondo);
     for (int i = 0; i < colonne; ++i)
         hzColonna.push_back (tema::spettro::hzDi ((static_cast<float> (i) + 0.5f) * 0.5f));
+    for (int i = 0; i <= colonne; ++i)
+        hzBordo.push_back (tema::spettro::hzDi (0.5f * static_cast<float> (i)));
     for (auto& l : letti)
         l.resize (4096);
     setTitle ("Spectrum");
@@ -471,7 +606,7 @@ void VistaSpettro::avanza (float secondi, bool datiVivi)
         if (analisi.calcola())
             for (int i = 0; i < colonne; ++i)
             {
-                const double f0 = tema::spettro::hzDi (0.5f * static_cast<float> (i)), f1 = tema::spettro::hzDi (0.5f * static_cast<float> (i + 1));
+                const double f0 = hzBordo[static_cast<std::size_t> (i)], f1 = hzBordo[static_cast<std::size_t> (i + 1)];
                 for (int q = 0; q < 2; ++q)
                     bersaglio[static_cast<std::size_t> (q)][static_cast<std::size_t> (i)] = analisi.livello (q, f0, f1);
             }

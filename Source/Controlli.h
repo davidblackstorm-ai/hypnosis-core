@@ -126,7 +126,7 @@ public:
     void mouseExit (const juce::MouseEvent&) override    { sopra = false; repaint(); }
 protected:
     void disegna (juce::Graphics&, float) override;
-    tema::Rett zonaTesto() const override                { return { binario.getX() - 8.0f, yNome - 9.0f, binario.getWidth() + 16.0f, 18.0f }; }
+    tema::Rett zonaTesto() const override                { return { binario.getX() - 8.0f, yNome - 10.0f, binario.getWidth() + 16.0f, 20.0f }; }
     float spostamento (juce::Point<float> d) const override { return d.x / (binario.getWidth() - 16.0f) - d.y / 220.0f; }
 private:
     const tema::Rett binario;

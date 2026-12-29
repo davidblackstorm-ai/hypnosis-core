@@ -21,11 +21,11 @@ using Punto = juce::Point<float>;
 using Rett = juce::Rectangle<float>;
 
 constexpr float larghezza = 1232.0f, altezza = 634.0f;
-constexpr float carattereMinimo = 14.0f;            // punti veri, alla grandezza predefinita
+constexpr float carattereMinimo = 16.0f;            // pixel veri, alla grandezza predefinita
 
 const juce::Colour bianco     { 0xffeff1f4 };       // etichette principali
 const juce::Colour chiaro     { 0xffcdcfd2 };       // valori
-const juce::Colour tenue      { 0xffa4a7ab };       // scale e comandi secondari
+const juce::Colour tenue      { 0xffc0c3c7 };       // scale e comandi secondari
 const juce::Colour luce       { 0xffe6edf3 };       // archi, lancette, curve
 const juce::Colour rosso      { 0xffff4b44 };
 const juce::Colour fondoMenu  { 0xff1b1c20 };
@@ -34,10 +34,10 @@ const juce::Colour fondoMenu  { 0xff1b1c20 };
 struct Caratteri
 {
     Caratteri();
-    juce::Typeface::Ptr normale, medio;
+    juce::Typeface::Ptr normale, forte;
 };
-/** Grandezza in punti tipografici; stretto = larghezza relativa delle lettere. */
-juce::Font carattere (float punti, bool medio = false, float stretto = 0.9f);
+/** Grandezza in punti tipografici. Roboto Condensed a larghezza naturale: le lettere non si schiacciano mai. */
+juce::Font carattere (float punti, bool forte = false);
 
 float larghezzaTesto (const juce::Font&, const juce::String&);
 /** Accorcia con i puntini se non entra. */
@@ -51,6 +51,7 @@ juce::Path simboloVolt (Rett area);
 #if HYPNOSIS_PROVE_GRAFICA
 struct TestoScritto { juce::String testo; Rett dove; float punti = 0.0f; juce::Colour colore; bool entra = true; };
 extern std::vector<TestoScritto>* registroTesti;    // solo per le prove: raccoglie cio' che viene scritto
+extern bool nascondiTesti;                          // solo per le prove: la finestra senza lettere
 #endif
 
 //--- manopole -----------------------------------------------------------------------

@@ -8,7 +8,7 @@ The texts in this folder are unmodified copies of the original licence files.
 | JUCE 9.0.1 (non incluso qui, scaricato per compilare / not included here, fetched to build) | AGPLv3 | `JUCE.md`, `../LICENSE` |
 | Steinberg VST3 SDK, copia inclusa in JUCE 9.0.1 / copy bundled with JUCE 9.0.1 | MIT | `VST3-SDK.txt` |
 | Apple AudioUnitSDK (AU, macOS), incluso in JUCE / bundled with JUCE | Apache 2.0 | `AudioUnitSDK.txt` |
-| Roboto Regular, Roboto Medium | Apache 2.0 | `../Assets/font/LICENZA-Roboto-Apache-2.0.txt` |
+| Roboto Condensed Regular, Roboto Condensed Bold, Roboto Medium | Apache 2.0 | `../Assets/font/LICENZA-Roboto-Apache-2.0.txt` |
 | HarfBuzz (in JUCE) | Old MIT | `HarfBuzz.txt` |
 | SheenBidi (in JUCE) | Apache 2.0 | `SheenBidi.txt` |
 | LunaSVG, PlutoVG (in JUCE) | MIT | `LunaSVG.txt`, `PlutoVG.txt` |
