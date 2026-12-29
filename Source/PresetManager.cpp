@@ -34,7 +34,7 @@ struct Fabbrica
 constexpr Fabbrica fabbrica[] = {
 //    banco           nome                   hyp    rate   pitch  fase caos mix    taglio  filtro  gradi   agg duck  cav mod tension uscita
     { "GROUND STATE", "SLOW TIDE",           0.35f, 0.50f, 1.00f, 1.00f, 0, 0.35f, 180.0f, 130.0f, 0.0f,   1, 0.80f, 0, 0, 0.150f, 0.0f },
-    { "GROUND STATE", "QUIET PRESSURE",      0.02f, 0.25f, 0.60f, 0.60f, 0, 0.36f, 120.0f, 60.0f,  270.0f, 0, 0.80f, 0, 0, 0.000f, -0.1f },
+    { "GROUND STATE", "QUIET PRESSURE",      0.02f, 0.25f, 0.60f, 0.60f, 0, 0.36f, 120.0f, 60.0f,  0.0f,   1, 0.80f, 0, 0, 0.000f, -0.1f },
     { "GROUND STATE", "LOW LANTERN",         0.17f, 0.35f, 0.40f, 1.00f, 0, 0.48f, 150.0f, 100.0f, 120.0f, 0, 0.40f, 1, 0, 0.000f, -0.8f },
     { "GROUND STATE", "SOFT MACHINERY",      0.45f, 0.90f, 0.80f, 0.50f, 0, 0.35f, 240.0f, 260.0f, 45.0f,  1, 0.55f, 0, 0, 0.300f, -0.7f },
     { "GROUND STATE", "CLEAN BASEMENT",      0.00f, 0.50f, 1.00f, 1.00f, 0, 0.88f, 210.0f, 235.0f, 90.0f,  0, 0.90f, 0, 0, 0.000f, -0.8f },
@@ -42,13 +42,13 @@ constexpr Fabbrica fabbrica[] = {
     { "GROUND STATE", "PAPER MOON",          0.39f, 1.00f, 0.20f, 1.00f, 0, 0.00f, 240.0f, 140.0f, 0.0f,   0, 0.00f, 0, 0, 0.000f, 0.0f },
     { "GROUND STATE", "LONG CORRIDOR",       0.18f, 0.20f, 1.00f, 0.80f, 0, 0.54f, 285.0f, 355.0f, 0.0f,   1, 0.79f, 1, 0, 0.790f, -1.5f },
 
-    { "CATACOMBS",    "DEEP BUNKER RUMBLE",  0.68f, 1.42f, 1.00f, 1.00f, 0, 0.65f, 165.0f, 90.0f,  180.0f, 0, 0.82f, 1, 2, 0.724f, -2.4f },
+    { "CATACOMBS",    "DEEP BUNKER RUMBLE",  0.68f, 1.42f, 1.00f, 1.00f, 0, 0.65f, 165.0f, 90.0f,  30.0f,   1, 0.82f, 1, 2, 0.724f, -2.4f },
     { "CATACOMBS",    "BLACK CISTERN",       0.50f, 0.20f, 0.80f, 1.00f, 0, 1.00f, 120.0f, 95.0f,  0.0f,   1, 0.09f, 1, 2, 0.270f, -3.2f },
     { "CATACOMBS",    "VAULT NINE",          0.30f, 0.40f, 1.00f, 0.60f, 0, 0.80f, 180.0f, 85.0f,  90.0f,  0, 0.95f, 1, 0, 0.530f, -0.9f },
     { "CATACOMBS",    "IRON SLEEP",          0.45f, 0.15f, 0.50f, 1.00f, 0, 0.97f, 220.0f, 205.0f, 0.0f,   1, 1.00f, 1, 1, 0.530f, -2.3f },
     { "CATACOMBS",    "COLD STAIRWELL",      0.84f, 0.60f, 1.00f, 1.00f, 1, 0.55f, 300.0f, 400.0f, 135.0f, 0, 0.34f, 1, 1, 0.260f, -1.2f },
     { "CATACOMBS",    "BURIED ENGINE",       0.31f, 0.75f, 0.30f, 0.90f, 0, 0.81f, 120.0f, 70.0f,  0.0f,   1, 0.42f, 0, 0, 1.000f, -0.8f },
-    { "CATACOMBS",    "NO DAYLIGHT",         0.84f, 0.30f, 1.00f, 1.00f, 1, 0.72f, 175.0f, 70.0f,  135.0f, 0, 0.08f, 1, 2, 0.350f, -1.5f },
+    { "CATACOMBS",    "NO DAYLIGHT",         0.84f, 0.30f, 1.00f, 1.00f, 1, 0.72f, 175.0f, 70.0f,  305.0f,  1, 0.08f, 1, 2, 0.350f, -1.5f },
     { "CATACOMBS",    "TOMB SIGNAL",         0.28f, 0.10f, 0.00f, 1.00f, 0, 1.00f, 200.0f, 130.0f, 135.0f, 0, 0.53f, 1, 0, 0.000f, -3.0f },
 
     { "SPIRALS",      "ENDLESS STAIR",       0.92f, 1.00f, 1.00f, 1.00f, 0, 0.61f, 205.0f, 185.0f, 0.0f,   1, 0.98f, 1, 0, 0.690f, -1.5f },
@@ -78,7 +78,7 @@ constexpr Fabbrica fabbrica[] = {
     { "FOUNDRY",      "HOLLOW GIRDER",       0.49f, 1.20f, 0.40f, 1.00f, 0, 0.47f, 300.0f, 400.0f, 200.0f, 0, 0.23f, 1, 0, 0.180f, -1.6f },
     { "FOUNDRY",      "DEAD REACTOR",        0.57f, 0.15f, 0.20f, 0.60f, 1, 1.00f, 210.0f, 120.0f, 90.0f,  0, 0.86f, 1, 2, 0.840f, -2.4f },
 
-    { "NIGHT SHIFT",  "SUB HAZE",            0.20f, 0.50f, 1.00f, 1.00f, 0, 0.80f, 130.0f, 60.0f,  270.0f, 0, 0.03f, 0, 0, 0.000f, -0.8f },
+    { "NIGHT SHIFT",  "SUB HAZE",            0.20f, 0.50f, 1.00f, 1.00f, 0, 0.80f, 130.0f, 60.0f,  75.0f,   1, 0.03f, 0, 0, 0.000f, -0.8f },
     { "NIGHT SHIFT",  "COUNTERWEIGHT",       0.20f, 0.50f, 0.60f, 0.60f, 0, 0.80f, 170.0f, 115.0f, 90.0f,  1, 0.30f, 0, 0, 0.100f, -1.6f },
     { "NIGHT SHIFT",  "NO MERCY PUMP",       0.30f, 1.00f, 0.70f, 0.70f, 0, 1.00f, 215.0f, 190.0f, 0.0f,   1, 1.00f, 1, 2, 0.350f, -2.8f },
     { "NIGHT SHIFT",  "OPEN THROTTLE",       0.23f, 0.50f, 0.50f, 0.50f, 0, 0.54f, 240.0f, 190.0f, 90.0f,  0, 0.05f, 0, 0, 0.260f, -0.9f },

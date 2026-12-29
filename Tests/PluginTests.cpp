@@ -3,6 +3,7 @@
 //  Programma da console, senza finestre, rete o registro di sistema. Scrive pochi file, solo in
 //  build/tmp/prova_preset (si avvia dalla cartella del progetto), e li toglie uno per uno.
 //  Con "--tara" stampa soltanto l'Output consigliato per ogni preset di fabbrica.
+//  Con "--rumble" stampa soltanto il corpo aggiunto alla cassa, "--corpo" esegue solo le prove sul rumble (E035).
 //  Con "--livelli" stampa soltanto il volume di ogni preset a -18, -6 e 0 dBFS.
 //==============================================================================
 #include "../Source/PluginEditor.h"
@@ -1913,6 +1914,136 @@ void cassaERumble()
            coppie, netti, peggioSotto, chi.toRawUTF8(), peggioTutto, bunkerSotto, bunkerTutto, elenco.toRawUTF8());
 }
 
+//--- corpo del rumble (E035) ------------------------------------------------------------
+/** Cassa accordata: parte 180 Hz piu' in alto e scende; "calo" = quanto e' lunga. */
+Segnale cassaAccordata (double hz, double bpm, double calo, int colpi)
+{
+    const double fs = 48000.0;
+    Segnale x (static_cast<std::size_t> (fs * colpi * 60.0 / bpm));
+    double f = 0.0;
+    for (std::size_t n = 0; n < x.size(); ++n)
+    {
+        const double t = std::fmod (static_cast<double> (n) / fs, 60.0 / bpm);
+        f = t < 0.5 / fs ? 0.0 : f + 2.0 * pi * (hz + 180.0 * std::exp (-t / 0.02)) / fs;
+        x[n] = static_cast<float> (0.5 * std::sin (f) * std::exp (-t / calo) * std::min (1.0, t / 0.0005));
+    }
+    return x;
+}
+/** Energia 30-120 Hz nei primi 100 ms di ogni colpo e nel resto del quarto, saltando i primi 4 colpi. */
+std::array<double, 2> corpo (const Segnale& x, double bpm)
+{
+    const double fs = 48000.0, quarto = 60.0 / bpm;
+    std::array<base::Svf, 4> s;
+    base::SvfCoef su, giu;
+    su.imposta (std::tan (pi * 30.0 / fs), std::sqrt (2.0));
+    giu.imposta (std::tan (pi * 120.0 / fs), std::sqrt (2.0));
+    std::array<double, 2> e {};
+    for (std::size_t i = 0; i < x.size(); ++i)
+    {
+        s[0].passo (static_cast<double> (x[i]), giu);
+        s[1].passo (s[0].basso, giu);
+        s[2].passo (s[1].basso, su);
+        const double a = s[2].alto (s[1].basso, su);
+        s[3].passo (a, su);
+        const double y = s[3].alto (a, su), t = static_cast<double> (i) / fs;
+        if (t >= 4.0 * quarto) e[std::fmod (t, quarto) < 0.100 ? 0 : 1] += y * y;
+    }
+    return e;
+}
+/** E035: i preset che per nome promettono peso non devono togliere corpo fra un colpo e l'altro, con nessuna
+    accordatura della cassa da 43 a 65 Hz. Limiti scritti prima della misura: 0 dB, DEEP BUNKER RUMBLE almeno +2. */
+void corpoDeiPreset()
+{
+    int sotto = 0, casi = 0;
+    double peggio = 100.0, bunker = 100.0;
+    juce::String chi, elenco;
+    for (const char* nome : { "QUIET PRESSURE", "DEEP BUNKER RUMBLE", "BLACK CISTERN", "VAULT NINE", "BURIED ENGINE", "NO DAYLIGHT", "PRESSURE DOOR", "SUB HAZE", "COUNTERWEIGHT" })
+    {
+        int i = 0;
+        while (i < 48 && PresetManager::getFactoryInfo (i).nome != nome) ++i;
+        for (int hz = 43; hz <= 65; ++hz, ++casi)
+        {
+            const auto in = cassaAccordata (hz, 128.0, 0.18, 12);
+            Host h;
+            h.t.bpm = 128.0;
+            const bool caricato = h.p.presets.loadPreset (i).ok();
+            h.metti (par::outputGain, 0.0f);             // conta il rumble, non il volume del preset
+            h.p.reset();
+            const auto s = rendi (h, { in, in }, 256);
+            Segnale u (in.size());
+            for (std::size_t n = 0; n < in.size(); ++n) u[n] = 0.5f * (s.l[n] + s.r[n]);
+            const double d = caricato ? 10.0 * std::log10 (corpo (u, 128.0)[1] / corpo (in, 128.0)[1]) : -100.0;
+            const bool eBunker = std::strcmp (nome, "DEEP BUNKER RUMBLE") == 0;
+            if (eBunker) bunker = std::min (bunker, d);
+            if (d < (eBunker ? 2.0 : 0.0)) { ++sotto; elenco << nome << " " << hz << " Hz " << juce::String (d, 1) << "; "; }
+            if (d < peggio) { peggio = d; chi = juce::String (nome) + " a " + juce::String (hz) + " Hz"; }
+        }
+    }
+    prova (sotto == 0, "E035 - corpo 30-120 Hz fra un colpo e l'altro, 9 preset di peso x 23 accordature: %d su %d sotto il limite; minimo %+.2f dB (%s, limite 0), DEEP BUNKER RUMBLE %+.2f (limite +2) %s",
+           sotto, casi, peggio, chi.toRawUTF8(), bunker, elenco.toRawUTF8());
+}
+
+/** "--rumble [da=N] [a=N] [fitta=1] [parametro=valore ...]": corpo aggiunto da ogni preset, non e' una prova. */
+void tabellaRumble (int quanti, char** argomenti)
+{
+    const auto valore = [&] (const char* chi, int riserva)
+    {
+        for (int a = 2; a < quanti; ++a)
+            if (juce::String (argomenti[a]).upToFirstOccurrenceOf ("=", false, false) == chi)
+                return juce::String (argomenti[a]).fromFirstOccurrenceOf ("=", false, false).getIntValue();
+        return riserva;
+    };
+    const auto db10 = [] (double a, double b) { return 10.0 * std::log10 (std::max (a, 1.0e-20) / std::max (b, 1.0e-20)); };
+    std::vector<double> note { 45.0, 49.0, 52.0, 55.0, 58.0, 62.0 };
+    if (valore ("fitta", 0) == 1)
+    {
+        note.clear();
+        for (int hz = 43; hz <= 65; ++hz) note.push_back (hz);
+    }
+    std::printf ("preset;caso;hz;bpm;pausa;attacco;picco;soloRumble;correlazione\n");
+    for (int i = valore ("da", 0); i < valore ("a", 48); ++i)
+        for (const int caso : { 0, 1, 2 })                  // cassa lunga, cassa corta, basso continuo con la cassa sulla chiave
+            for (const double bpm : { 128.0, 140.0 })
+                for (const double hz : note)
+                {
+                    const auto cassa = cassaAccordata (hz, bpm, caso == 1 ? 0.09 : 0.18, 12);
+                    Segnale in = cassa;
+                    if (caso == 2)
+                        for (std::size_t n = 0; n < in.size(); ++n)
+                        {
+                            const double w = 2.0 * pi * hz * static_cast<double> (n) / 48000.0;
+                            in[n] = static_cast<float> (0.18 * std::sin (w) + 0.06 * std::sin (2.0 * w + 0.6) + 0.03 * std::sin (3.0 * w));
+                        }
+                    std::array<Segnale, 2> u;
+                    double corr = 0.0;
+                    for (std::size_t k = 0; k < 2; ++k)     // 0 = preset, 1 = lo stesso senza rumble
+                    {
+                        Host h (48000.0, caso == 2);
+                        h.t.bpm = bpm;
+                        h.p.presets.loadPreset (i);
+                        for (int a = 2; a < quanti; ++a)
+                            for (std::size_t q = 0; q < par::voci.size(); ++q)
+                                if (juce::String (argomenti[a]).upToFirstOccurrenceOf ("=", false, false) == par::voci[q].id)
+                                    h.metti (q, juce::String (argomenti[a]).fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+                        h.metti (par::outputGain, 0.0f);
+                        if (k == 1) h.metti (par::rumbleMix, 0.0f);
+                        h.p.reset();
+                        const auto s = rendi (h, { in, in }, 256, caso == 2 ? &cassa : nullptr);
+                        u[k].resize (in.size());
+                        for (std::size_t n = 0; n < in.size(); ++n) u[k][n] = 0.5f * (s.l[n] + s.r[n]);
+                        if (k == 0) corr = static_cast<double> (h.p.getSubCorrelation());
+                    }
+                    Segnale solo (in.size()), somma = u[0], prima = in;
+                    for (std::size_t n = 0; n < in.size(); ++n) solo[n] = u[0][n] - u[1][n];
+                    const auto eIn = corpo (in, bpm), eOut = corpo (u[0], bpm), eSolo = corpo (solo, bpm);
+                    if (caso == 2)
+                        for (std::size_t n = 0; n < in.size(); ++n) { somma[n] += cassa[n]; prima[n] += cassa[n]; }
+                    const auto a0 = corpo (prima, bpm), a1 = corpo (somma, bpm);
+                    std::printf ("%s;%d;%.0f;%.0f;%.2f;%.2f;%.2f;%.2f;%.2f\n", PresetManager::getFactoryInfo (i).nome.toRawUTF8(), caso, hz, bpm,
+                                 db10 (eOut[1], eIn[1]), db10 (a1[0], a0[0]), dB (picco (somma)) - dB (picco (prima)), db10 (eSolo[1], eIn[1]), corr);
+                }
+}
+
 /** Cartelle mancanti, impossibili, con accenti; file di sola lettura. */
 void cartelle()
 {
@@ -1983,6 +2114,7 @@ void scenari()
     unOra();
     livelliDeiPreset();
     cassaERumble();
+    corpoDeiPreset();
     cartelle();
     frequenzeDecrescenti();
 }
@@ -2003,6 +2135,17 @@ int main (int quanti, char** argomenti)
     if (quanti > 1 && std::strcmp (argomenti[1], "--livelli") == 0)
     {
         tabellaLivelli (quanti, argomenti);
+        return 0;
+    }
+    if (quanti > 1 && std::strcmp (argomenti[1], "--corpo") == 0)
+    {
+        cassaERumble();
+        corpoDeiPreset();
+        return fallite == 0 ? 0 : 1;
+    }
+    if (quanti > 1 && std::strcmp (argomenti[1], "--rumble") == 0)
+    {
+        tabellaRumble (quanti, argomenti);
         return 0;
     }
     parametri();

@@ -34,8 +34,18 @@ if [ $codice = 0 ] && grep -q 'AU VALIDATION SUCCEEDED' "$ris/auval_$etichetta.t
 # pluginval ufficiale, versione fissa, somma verificata prima di aprirlo.
 lavoro="$ris/pluginval_app"
 mkdir -p "$lavoro"
-curl --fail --silent --show-error --location --proto '=https' --retry 3 -o "$lavoro/pluginval.zip" \
-  "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSIONE/pluginval_macOS.zip" || { fallita "scaricamento di pluginval"; exit 1; }
+# Guasti di rete: piu' tentativi con attesa crescente (circa 8 minuti in tutto). Finiti quelli, si FALLISCE.
+scarica_pluginval() {
+  local attesa n=0
+  for attesa in 0 10 30 60 120 240; do
+    n=$((n + 1))
+    [ "$attesa" = 0 ] || { echo "scaricamento di pluginval: nuovo tentativo ($n di 6) fra $attesa secondi"; sleep "$attesa"; }
+    curl --fail --silent --show-error --location --proto '=https' --connect-timeout 20 --max-time 120 -o "$lavoro/pluginval.zip" \
+      "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSIONE/pluginval_macOS.zip" && return 0
+  done
+  return 1
+}
+scarica_pluginval || { fallita "scaricamento di pluginval"; exit 1; }
 echo "$PLUGINVAL_SHA256  $lavoro/pluginval.zip" | shasum -a 256 -c - || { fallita "somma SHA-256 di pluginval"; exit 1; }
 ditto -x -k "$lavoro/pluginval.zip" "$lavoro"
 pv="$lavoro/pluginval.app/Contents/MacOS/pluginval"
