@@ -382,11 +382,11 @@ void BarraPreset::chiedi (Riquadro::Contenuto c, std::function<void (bool, const
         return;
     juce::Component::SafePointer<BarraPreset> io (this);
     // Chi risponde puo' aprire subito un'altra domanda: il riquadro vecchio si toglie prima.
-    auto nuovo = std::make_unique<Riquadro> (finestra, aspetto, std::move (c), [io, f = std::move (f)] (bool si, const juce::String& t)
+    auto nuovo = std::make_unique<Riquadro> (finestra, aspetto, std::move (c), [io, risposta = std::move (f)] (bool si, const juce::String& t)
     {
         if (io != nullptr)
             io->triggerAsyncUpdate();
-        f (si, t);
+        risposta (si, t);
     });
     auto vecchio = std::move (riquadro);
     riquadro = std::move (nuovo);

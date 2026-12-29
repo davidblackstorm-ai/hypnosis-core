@@ -153,7 +153,7 @@ protected:
 private:
     const Stile stile;
     const juce::String scritta;
-    bool sopra = false, premuto = false;
+    bool sopra = false;
 };
 
 /** CONCRETE / STEEL / BUNKER: tre parole, una scelta. Ogni parola e' un pulsante. */
