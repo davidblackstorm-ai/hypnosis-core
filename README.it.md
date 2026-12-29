@@ -80,9 +80,11 @@ I plugin sono in `build/HypnosisCore_artefacts/Release`. I tre programmi di prov
 
 ## Compilazione automatica per Mac
 
-`.github/workflows/macos.yml` compila la versione universale, esegue le prove su Apple Silicon e su Intel,
-controlla l'AU con `auval` e i plugin con pluginval a livello 10 e lascia il pacchetto fra gli artefatti
-dell'esecuzione. Le prove sul tempo del processore mantengono i limiti originali, ma su macchine condivise un
+`.github/workflows/macos.yml` compila la versione universale su un Mac Intel ed esegue lì le prove, poi prova
+lo stesso pacchetto su Apple Silicon. Controlla l'AU con `auval` e i plugin con pluginval a livello 10 e lascia
+il pacchetto fra gli artefatti dell'esecuzione. Solo per l'AU sono ammessi due avvisi di pluginval, sempre
+riportati nel riepilogo: "Current program is -1" e "Disabling non-main buses failed". Dipendono dal modo in cui
+JUCE ospita gli Audio Unit. Le prove sul tempo del processore mantengono i limiti originali, ma su macchine condivise un
 loro fallimento, da solo, è mostrato come avviso. Sono controlli automatici: non sostituiscono un ascolto in una
 DAW vera.
 

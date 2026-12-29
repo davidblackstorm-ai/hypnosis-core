@@ -39,12 +39,31 @@ curl --fail --silent --show-error --location --proto '=https' --retry 3 -o "$lav
 echo "$PLUGINVAL_SHA256  $lavoro/pluginval.zip" | shasum -a 256 -c - || { fallita "somma SHA-256 di pluginval"; exit 1; }
 ditto -x -k "$lavoro/pluginval.zip" "$lavoro"
 pv="$lavoro/pluginval.app/Contents/MacOS/pluginval"
+# Soli avvisi ammessi, e solo per l'AU: nascono dal modo in cui JUCE ospita gli AU, non dal plugin.
+# - "program is -1": l'AU parte senza preset di fabbrica scelto (AUBase: presetNumber = -1).
+# - "non-main buses": chi ospita un AU con JUCE rifiuta sempre un bus spento, quindi ogni AU con sidechain.
+# Testo esatto, riga intera, al massimo una volta ciascuno, sempre scritti nel riepilogo.
+avviso_programma='!!! WARNING: Current program is -1... Is this correct?'
+avviso_bus='!!! WARNING: Disabling non-main buses failed'
+avvisi_regolari() {   # titolo, file
+  local n1 n2 tutti
+  tutti=$(grep -c -F '!!!' "$2")
+  [ "$tutti" = 0 ] && return 0
+  [ "$1" = AU ] || return 1
+  n1=$(grep -c -x -F -e "$avviso_programma" "$2")
+  n2=$(grep -c -x -F -e "$avviso_bus" "$2")
+  [ "$n1" -le 1 ] && [ "$n2" -le 1 ] && [ "$tutti" = $((n1 + n2)) ]
+}
 prova_pluginval() {   # titolo, file, opzioni...
-  local file=$2; shift 2
+  local titolo=$1 file=$2; shift 2
   "$pv" --strictness-level 10 --validate-in-process --timeout-ms 600000 "$@" > "$file" 2>&1
   local c=$?
   cat "$file"
-  [ $c = 0 ] && grep -q '^SUCCESS' "$file" && ! grep -q -E 'FAILED|!!!' "$file"
+  grep -F '!!!' "$file" | while IFS= read -r riga; do
+    esito "pluginval 10, $titolo, avviso" "\`$riga\`"
+    echo "::warning::pluginval $titolo su $etichetta: $riga"
+  done
+  [ $c = 0 ] && grep -q '^SUCCESS' "$file" && ! grep -q 'FAILED' "$file" && avvisi_regolari "$titolo" "$file"
 }
 if prova_pluginval VST3 "$ris/pluginval_vst3_$etichetta.txt" --skip-gui-tests --validate "$vst"; then esito "pluginval 10, VST3" "superata"; else fallita "pluginval 10, VST3"; fi
 if prova_pluginval AU "$ris/pluginval_au_$etichetta.txt" --skip-gui-tests --validate "$au"; then esito "pluginval 10, AU" "superata"; else fallita "pluginval 10, AU"; fi

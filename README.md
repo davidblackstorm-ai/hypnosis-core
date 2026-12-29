@@ -79,9 +79,11 @@ The plugins are in `build/HypnosisCore_artefacts/Release`. The three test progra
 
 ## Automatic Mac build
 
-`.github/workflows/macos.yml` builds a universal binary, runs the tests on Apple Silicon and Intel, checks
-the AU with `auval` and the plugins with pluginval at level 10, and leaves the package among the artifacts
-of the run. CPU-time tests keep their original limits, but on shared machines a failure of those alone is
+`.github/workflows/macos.yml` builds a universal binary on an Intel Mac and runs the tests there, then tests
+the same package on Apple Silicon. It checks the AU with `auval` and the plugins with pluginval at level 10,
+and leaves the package among the artifacts of the run. For the AU only, two pluginval warnings are accepted
+and always shown in the summary: "Current program is -1" and "Disabling non-main buses failed". They come
+from how JUCE hosts Audio Units. CPU-time tests keep their original limits, but on shared machines a failure of those alone is
 shown as a warning. These are automated checks: they do not replace a listening test in a real DAW.
 
 ## Licence
