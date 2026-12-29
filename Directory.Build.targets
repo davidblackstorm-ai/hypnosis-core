@@ -1,0 +1,4 @@
+<Project>
+  <!-- Volutamente senza regole: ferma qui la ricerca di MSBuild, che altrimenti leggerebbe
+       i file con questo nome nelle cartelle superiori. -->
+</Project>

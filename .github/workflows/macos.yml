@@ -1,0 +1,223 @@
+# Compila e prova HYPNOSIS CORE per macOS (Intel + Apple Silicon) su macchine GitHub gratuite.
+# Nessun segreto, permessi di sola lettura, nessuna pubblicazione: il pacchetto resta fra gli artefatti.
+# Firma solo ad-hoc: niente certificato Apple e niente autenticazione (notarizzazione).
+name: macOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  JUCE_VERSIONE: "9.0.1"
+  JUCE_COMMIT: e18f7f506c0b96f2c738a0bcd7fe6467a5005ad8
+  PLUGINVAL_VERSIONE: v1.0.4
+  PLUGINVAL_SHA256: 3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f
+  # Xcode 16.4 e' l'ultimo che arriva a macOS 10.13; Xcode 26 parte da 11 e Xcode 27 da 12.
+  DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+  MACOS_MINIMO: "10.13"
+
+jobs:
+  compila:
+    name: Compila e prova (Apple Silicon)
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Scarica il progetto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scarica JUCE dal repository ufficiale, commit fisso
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: juce-framework/JUCE
+          ref: e18f7f506c0b96f2c738a0bcd7fe6467a5005ad8  # 9.0.1
+          path: JUCE
+          persist-credentials: false
+
+      - name: Verifica JUCE e strumenti
+        run: |
+          mkdir -p risultati
+          vero=$(git -C JUCE rev-parse HEAD)
+          [ "$vero" = "$JUCE_COMMIT" ] || { echo "::error::commit di JUCE inatteso: $vero"; exit 1; }
+          etichetta=$(git ls-remote https://github.com/juce-framework/JUCE "refs/tags/$JUCE_VERSIONE" "refs/tags/$JUCE_VERSIONE^{}" | awk '{r = $1} END {print r}')
+          [ "$etichetta" = "$JUCE_COMMIT" ] || { echo "::error::il tag $JUCE_VERSIONE ora punta a '$etichetta'"; exit 1; }
+          { sw_vers; uname -m; xcodebuild -version; cmake --version; ninja --version; echo "JUCE $JUCE_VERSIONE $vero"; } | tee risultati/ambiente.txt
+
+      - name: Configura
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DJUCE_LOCAL_DIR="$GITHUB_WORKSPACE/JUCE" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_MINIMO" \
+            "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" 2>&1 | tee risultati/configurazione.txt
+
+      - name: Compila VST3, AU, Standalone e prove
+        timeout-minutes: 60
+        run: |
+          cmake --build build --parallel "$(sysctl -n hw.ncpu)" --target \
+            HypnosisCore_VST3 HypnosisCore_AU HypnosisCore_Standalone \
+            HypnosisCore_DspTests HypnosisCore_PluginTests HypnosisCore_GraficaTests 2>&1 | tee risultati/compilazione.txt
+
+      - name: Raccoglie i prodotti e mette la firma ad-hoc
+        run: |
+          base=build/HypnosisCore_artefacts/Release
+          mkdir -p prodotti programmi
+          ditto "$base/VST3/HYPNOSIS CORE.vst3" "prodotti/HYPNOSIS CORE.vst3"
+          ditto "$base/AU/HYPNOSIS CORE.component" "prodotti/HYPNOSIS CORE.component"
+          ditto "$base/Standalone/HYPNOSIS CORE.app" "prodotti/HYPNOSIS CORE.app"
+          for p in prodotti/*; do codesign --force --deep --timestamp=none --sign - "$p"; done
+          for t in DspTests PluginTests GraficaTests; do
+            cp "build/HypnosisCore_${t}_artefacts/Release/HypnosisCore_$t" programmi/
+          done
+
+      - name: Controlla architetture, versione minima, codici AU e firma
+        run: bash strumenti/controlla_mac.sh prodotti "$MACOS_MINIMO" 2>&1 | tee risultati/controllo_prodotti.txt
+
+      - name: Prove DSP, plugin e grafica
+        if: ${{ !cancelled() && hashFiles('programmi/HypnosisCore_GraficaTests') != '' }}
+        timeout-minutes: 40
+        run: |
+          bash strumenti/esegui_prove.sh AppleSilicon risultati \
+            DSP=programmi/HypnosisCore_DspTests \
+            PLUGIN=programmi/HypnosisCore_PluginTests \
+            GRAFICA=programmi/HypnosisCore_GraficaTests
+
+      - name: Validazione con auval e pluginval
+        if: ${{ !cancelled() && hashFiles('programmi/HypnosisCore_GraficaTests') != '' }}
+        timeout-minutes: 40
+        run: bash strumenti/valida_mac.sh AppleSilicon prodotti risultati
+
+      - name: Immagini vere della finestra disegnate su Mac
+        if: ${{ !cancelled() && hashFiles('programmi/HypnosisCore_GraficaTests') != '' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: ./programmi/HypnosisCore_GraficaTests --foto risultati/foto
+
+      - name: Prepara il pacchetto
+        run: |
+          versione=$(sed -n 's/^set(PLUGIN_VERSION[[:space:]]*"\([0-9.]*\)").*/\1/p' CMakeLists.txt)
+          [ -n "$versione" ] || { echo "::error::versione non trovata in CMakeLists.txt"; exit 1; }
+          nome="HYPNOSIS-CORE-$versione-macOS-universal"
+          cartella="preparazione/$nome"
+          mkdir -p "$cartella" pacchetto-finale
+          for p in "HYPNOSIS CORE.vst3" "HYPNOSIS CORE.component" "HYPNOSIS CORE.app"; do ditto "prodotti/$p" "$cartella/$p"; done
+          cp LICENSE MARCHI-TRADEMARKS.md "$cartella/"
+          ditto LICENZE-TERZI "$cartella/LICENZE-TERZI"
+          cp Assets/font/LICENZA-Roboto-Apache-2.0.txt "$cartella/LICENZE-TERZI/Roboto-Apache-2.0.txt"
+          sed -e "s/@REQUISITI_IT@/Mac Intel con macOS $MACOS_MINIMO o successivo, Mac Apple Silicon con macOS 11 o successivo/" \
+              -e "s/@REQUISITI_EN@/Intel Mac with macOS $MACOS_MINIMO or later, Apple Silicon Mac with macOS 11 or later/" \
+              pacchetto/LEGGIMI-READ_ME.txt > "$cartella/LEGGIMI-READ_ME.txt"
+          printf '%s\n' "Codice sorgente completo di questa versione / Complete source code of this build (AGPLv3):" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" \
+            "JUCE $JUCE_VERSIONE: https://github.com/juce-framework/JUCE/tree/$JUCE_COMMIT" > "$cartella/SORGENTE-SOURCE.txt"
+          ditto -c -k --norsrc --keepParent "$cartella" "pacchetto-finale/$nome.zip"
+          cd pacchetto-finale
+          shasum -a 256 "$nome.zip" | tee SHA256SUMS.txt
+          { echo "### Pacchetto"; echo; echo '```'; cat SHA256SUMS.txt; echo '```'; echo; echo "Firma ad-hoc, NON autenticato da Apple."; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Consegna i programmi di prova al controllo su Intel
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: programmi-di-prova
+          path: programmi
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Pacchetto macOS
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: HYPNOSIS-CORE-macOS-da-verificare-su-Intel
+          path: pacchetto-finale
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Risultati
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: risultati-apple-silicon
+          path: |
+            risultati
+            !risultati/pluginval_app/**
+          if-no-files-found: warn
+          retention-days: 30
+
+  intel:
+    name: Prova il pacchetto su Mac Intel
+    needs: compila
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - name: Scarica il progetto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prende il pacchetto
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: HYPNOSIS-CORE-macOS-da-verificare-su-Intel
+          path: pacchetto-finale
+
+      - name: Prende i programmi di prova
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: programmi-di-prova
+          path: programmi
+
+      - name: Verifica la somma e apre lo zip come farebbe l'utente
+        run: |
+          mkdir -p risultati prodotti
+          (cd pacchetto-finale && shasum -a 256 -c SHA256SUMS.txt)
+          ditto -x -k pacchetto-finale/*.zip prodotti
+          mv prodotti/HYPNOSIS-CORE-*/* prodotti/
+          chmod +x programmi/*
+          { sw_vers; uname -m; } | tee risultati/ambiente.txt
+
+      - name: Controlla architetture, versione minima, codici AU e firma
+        run: bash strumenti/controlla_mac.sh prodotti "$MACOS_MINIMO" 2>&1 | tee risultati/controllo_prodotti.txt
+
+      - name: Prove DSP, plugin e grafica
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        run: |
+          bash strumenti/esegui_prove.sh Intel risultati \
+            DSP=programmi/HypnosisCore_DspTests \
+            PLUGIN=programmi/HypnosisCore_PluginTests \
+            GRAFICA=programmi/HypnosisCore_GraficaTests
+
+      - name: Validazione con auval e pluginval
+        if: ${{ !cancelled() }}
+        timeout-minutes: 40
+        run: bash strumenti/valida_mac.sh Intel prodotti risultati
+
+      - name: Pacchetto macOS verificato su entrambi i processori
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: HYPNOSIS-CORE-macOS-VERIFICATO
+          path: pacchetto-finale
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Risultati
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: risultati-intel
+          path: |
+            risultati
+            !risultati/pluginval_app/**
+          if-no-files-found: warn
+          retention-days: 30

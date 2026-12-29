@@ -1,0 +1,10 @@
+build*/
+/JUCE/
+/risultati*/
+/pacchetto-finale/
+*.user
+.vs/
+.DS_Store
+/preparazione/
+/prodotti/
+/programmi/
