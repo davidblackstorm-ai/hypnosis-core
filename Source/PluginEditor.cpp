@@ -127,7 +127,8 @@ void HypnosisCoreEditor::paint (juce::Graphics& g)
 {
     inizioPaint = juce::Time::getHighResolutionTicks();
     const float fisica = g.getInternalContext().getPhysicalPixelScaleFactor();
-    fondo.prepara (juce::roundToInt (std::ceil (static_cast<float> (getWidth()) * fisica)), juce::roundToInt (std::ceil (static_cast<float> (getHeight()) * fisica)), fisica * scala());
+    if (fondo.prepara (juce::roundToInt (std::ceil (static_cast<float> (getWidth()) * fisica)), juce::roundToInt (std::ceil (static_cast<float> (getHeight()) * fisica)), fisica * scala()))
+        ricostruito = true;
     // Attrattore e spettro coprono per intero la propria zona: li' sotto lo sfondo non si vedrebbe.
     const juce::Graphics::ScopedSaveState salva (g);
     for (const auto* v : { static_cast<const Pezzo*> (&attrattore), static_cast<const Pezzo*> (&spettro) })
@@ -184,7 +185,7 @@ void HypnosisCoreEditor::fotogramma (double adesso)
         ultimoQuadro = adesso;
         return;
     }
-    if (passato < 0.92 / quadri)
+    if (passato < 0.92 / ritmo.getQuadri())
         return;
     ultimoQuadro = adesso;
     const auto t0 = juce::Time::getHighResolutionTicks();
@@ -231,26 +232,13 @@ void HypnosisCoreEditor::fotogramma (double adesso)
 
     const double costo = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0) + costoPaint;
     costoPaint = 0.0;
-    regolaVelocita (1000.0 * costo);
-}
-
-/** Computer in difficolta': meno quadri al secondo (60, 30, 20). Il suono non cambia mai. */
-void HypnosisCoreEditor::regolaVelocita (double ms)
-{
-    costoMedio += 0.05 * (ms - costoMedio);
-    const double quota = costoMedio * quadri / 1000.0;      // parte di un processore usata dalla finestra
-    quadriLenti = quota > 0.30 ? quadriLenti + 1 : 0;
-    quadriLeggeri = quota * 60.0 / quadri < 0.20 ? quadriLeggeri + 1 : 0;
-    if (quadriLenti > 45 && quadri > 20)
-    {
-        quadri = quadri > 30 ? 30 : 20;
-        quadriLenti = 0;
-    }
-    else if (quadriLeggeri > 5 * quadri && quadri < 60)
-    {
-        quadri = quadri < 30 ? 30 : 60;
-        quadriLeggeri = 0;
-    }
+    if (std::exchange (ricostruito, false))
+        return;                                       // rifare lo sfondo non e' il carico dell'animazione (E031)
+   #if HYPNOSIS_PROVE_GRAFICA
+    if (registroCosti != nullptr)
+        registroCosti->push_back (1000.0 * costo);
+   #endif
+    ritmo.aggiungi (1000.0 * costo);
 }
 
 //--- menu dell'host e valori scritti a mano ------------------------------------------------------------

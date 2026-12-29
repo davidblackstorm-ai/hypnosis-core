@@ -592,10 +592,10 @@ void Arco::disegna (juce::Graphics& g, Punto c, float raggio, float da, float a,
 }
 
 //--- sfondo -------------------------------------------------------------------------------------
-void Sfondo::prepara (int w, int h, float s)
+bool Sfondo::prepara (int w, int h, float s)
 {
     if (img.isValid() && img.getWidth() == w && img.getHeight() == h && std::abs (s - k) < 1.0e-5f)
-        return;
+        return false;
     k = s;
     img = juce::Image (juce::Image::RGB, juce::jmax (1, w), juce::jmax (1, h), false, juce::SoftwareImageType());
     const float pixel = 1.0f / s;
@@ -636,6 +636,7 @@ void Sfondo::prepara (int w, int h, float s)
    #if JUCE_MAC
     nativa = juce::NativeImageType().convert (img);      // evita una copia intera a ogni quadro
    #endif
+    return true;
 }
 
 //--- menu, suggerimenti, campi --------------------------------------------------------------------

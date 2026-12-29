@@ -39,6 +39,8 @@ constexpr double filtroDb = 0.8;
 constexpr double cpu100 = 5.0;                   // % di un core, finestra aperta con audio, anche con la Tension automatizzata (E021)
 constexpr double cpuFerma = 0.3;                 // % di un core, niente audio
 constexpr int livelli = 4;                       // su 255, fra disegno a pezzi e disegno completo
+/** Tempi della regola del ritmo, in quadri: quelli del codice prima di E031, che non devono cambiare. */
+namespace tempi { constexpr int a30 = 83, a60 = 168, forte30 = 56, forte20 = 46, ritorno30 = 135, ritorno60 = 151; }
 constexpr double perditaKB = 64.0;               // KB per apertura, dopo le prime
 }
 
@@ -1373,6 +1375,143 @@ void dettaglio()
     }
 }
 
+/** La regola dei quadri al secondo con costi simulati: stesso esito su qualsiasi computer (E031). */
+void ritmo()
+{
+    namespace tempi = limiti::tempi;
+    titolo ("RITMO: costi simulati, indipendenti dalla velocita' del computer");
+    static constexpr double alSecondo = 1000.0 / 60.0;
+    const auto carico = [] (double quota) { return quota * alSecondo; };       // ms per quadro che a 60 quadri fanno quella quota
+    // Quanti quadri servono per arrivare al ritmo voluto; -1 = mai, entro 3000.
+    const auto attesa = [] (Ritmo& r, double ms, int meta)
+    {
+        for (int i = 1; i <= 3000; ++i)
+        {
+            r.aggiungi (ms);
+            if (r.getQuadri() == meta) return i;
+        }
+        return -1;
+    };
+    const auto minimo = [] (Ritmo& r, double ms, int volte)
+    {
+        int m = r.getQuadri();
+        for (int i = 0; i < volte; ++i) { r.aggiungi (ms); m = std::min (m, r.getQuadri()); }
+        return m;
+    };
+    for (const double lenta : { 200.0, 500.0, 1500.0 })
+    {
+        Ritmo apre, dopo, doppia;
+        apre.aggiungi (lenta);                         // il costo dell'apertura arriva col primo quadro
+        const int a = minimo (apre, carico (0.24), 600);
+        const int prima = minimo (dopo, carico (0.24), 600);
+        dopo.aggiungi (lenta);                         // un intoppo isolato mentre si lavora
+        const int b = std::min (prima, minimo (dopo, carico (0.24), 600));
+        doppia.aggiungi (lenta);                       // apertura e subito un ridimensionamento
+        doppia.aggiungi (lenta);
+        const int c = minimo (doppia, carico (0.24), 600);
+        prova (a == 60 && b == 60 && c == 60, "costo isolato di %.0f ms e carico 24 %%: quadri minimi %d all'apertura, %d a finestra aperta, %d con due costi di fila (sempre 60)", lenta, a, b, c);
+    }
+    {
+        Ritmo r;
+        const int giu = attesa (r, carico (0.35), 30), resta = minimo (r, carico (0.35), 1200), su = attesa (r, carico (0.10), 60);
+        prova (giu == tempi::a30 && resta == 30 && su == tempi::a60, "carico continuo 35 %%: a 30 quadri dopo %d quadri (atteso %d) e ci resta; tornato al 10 %% risale a 60 dopo %d (atteso %d)", giu, tempi::a30, su, tempi::a60);
+    }
+    {
+        Ritmo r;
+        const int a = attesa (r, carico (0.70), 30), b = attesa (r, carico (0.70), 20), c = attesa (r, carico (0.10), 30), d = attesa (r, carico (0.10), 60);
+        prova (a == tempi::forte30 && b == tempi::forte20 && c == tempi::ritorno30 && d == tempi::ritorno60,
+               "carico continuo 70 %%: 60 -> 30 dopo %d quadri (%d), -> 20 dopo altri %d (%d); al 10 %%: -> 30 dopo %d (%d), -> 60 dopo altri %d (%d)",
+               a, tempi::forte30, b, tempi::forte20, c, tempi::ritorno30, d, tempi::ritorno60);
+    }
+    {
+        Ritmo r;                                       // oltre tutto un processore: al massimo un decimo di secondo piu' tardi di prima (46)
+        const int giu = attesa (r, carico (3.0), 30);
+        prova (giu > 0 && giu <= 52, "carico continuo 300 %%: scende a 30 dopo %d quadri (entro 52)", giu);
+    }
+    {
+        Ritmo r;                                       // costi diseguali, come con lo spettro calcolato un quadro si' e uno no
+        int giu = -1;
+        for (int i = 1; i <= 600 && giu < 0; ++i) { r.aggiungi (carico (i % 2 == 0 ? 0.55 : 0.20)); if (r.getQuadri() == 30) giu = i; }
+        prova (giu > 0 && giu <= 120, "carico vero ma diseguale (20 e 55 %% alternati, media 37,5): scende a 30 dopo %d quadri (entro 120)", giu);
+    }
+}
+
+/** Ridimensionamento continuo: le ricostruzioni dello sfondo non sono carico di animazione (E031). Si contano i quadri, non il tempo. */
+void ritmoRidimensionando()
+{
+    Scena s;
+    std::vector<double> costi;
+    s.suona (0.3, [] (double t) { return musica (t); });
+    s.ed->registroCosti = &costi;
+    const int volte = 90;
+    for (int k = 0; k < volte; ++k)
+    {
+        s.allarga (1232 + 4 * (1 + k % 20));           // ogni volta una grandezza nuova: quadro e disegno completo
+        s.quadro();
+    }
+    const int durante = static_cast<int> (costi.size());
+    costi.clear();
+    for (int k = 0; k < 30; ++k) { s.quadro(); s.lastra().dipingi(); }
+    prova (durante == volte && costi.size() == 30 && s.ed->getQuadriAlSecondo() == 60, "ridimensionamento continuo: %d misure su %d quadri (le %d ricostruzioni escluse), poi %d su 30", durante, 2 * volte, volte, static_cast<int> (costi.size()));
+    s.ed->registroCosti = nullptr;
+}
+
+/** Diagnosi: costi veri di apertura e ingrandimento, moltiplicati per simulare un computer piu' lento, dentro la regola. */
+void diagnosiRitmo()
+{
+    for (const int larga : { 1232, 2464 })
+    {
+        Scena s;
+        std::vector<double> costi;
+        s.ed->registroCosti = &costi;
+        s.allarga (larga);
+        s.metti (par::hypnosis, 1.0f);
+        usoGrafica (s, 6.0, true, true);
+        s.ed->registroCosti = nullptr;
+        double somma = 0.0;
+        for (std::size_t i = 60; i < costi.size(); ++i) somma += costi[i];
+        const double media = somma / static_cast<double> (costi.size() - 60);
+        std::printf ("%d: primi costi %.1f %.1f %.1f %.1f %.1f ms; a regime %.2f ms per quadro (%.1f %%)\n", larga, costi[0], costi[1], costi[2], costi[3], costi[4], media, media * 6.0);
+        if (larga == 1232) std::printf ("dopo un riquadro aperto (36 %% per 10 s) e carico di nuovo al 24 %%: ");
+        if (larga == 1232)
+        {
+            Ritmo r;
+            for (int i = 0; i < 600; ++i) r.aggiungi (6.0);
+            const int durante = r.getQuadri();
+            for (int i = 0; i < 3600; ++i) r.aggiungi (4.0);
+            std::printf ("%d quadri, poi %d\n", durante, r.getQuadri());
+        }
+        for (const double quota : { 0.10, 0.15, 0.20, 0.24, 0.27, 0.35 })
+        {
+            const double k = quota * 1000.0 / 60.0 / media;
+            Ritmo r, senza;
+            int m = 60, n = 60;
+            for (std::size_t i = 0; i < costi.size(); ++i)
+            {
+                r.aggiungi (k * costi[i]);
+                m = std::min (m, r.getQuadri());
+                if (i >= 2) { senza.aggiungi (k * costi[i]); n = std::min (n, senza.getQuadri()); }
+            }
+            std::printf ("   computer %.1f volte piu' lento, carico %.0f %%: quadri minimi %d, alla fine %d; senza i primi due costi: %d\n", k, quota * 100.0, m, r.getQuadri(), n);
+        }
+    }
+    // Menu e riquadri aperti: costo a regime dei quadri che ci stanno sotto.
+    for (const int larga : { 1232, 2464 })
+        for (const int caso : { 0, 1, 2 })
+        {
+            Scena s;
+            s.allarga (larga);
+            auto* b = s.vista<BarraPreset>();
+            if (caso == 1) b->apriMenu();
+            if (caso == 2) b->esegui (BarraPreset::salvaCome);
+            usoGrafica (s, 1.0, true, true);
+            const auto m = usoGrafica (s, 3.0, true, true);
+            std::printf ("%d %s: %.2f %% di un core, %d quadri\n", larga, caso == 0 ? "finestra libera" : caso == 1 ? "menu aperto" : "riquadro aperto", m.cpu, m.fps);
+            juce::PopupMenu::dismissAllActiveMenus();
+            gira (20);
+        }
+}
+
 void prestazioni()
 {
     titolo ("LEGGEREZZA (tutto disegnato dal processore, 60 quadri al secondo)");
@@ -1536,6 +1675,13 @@ int main (int quanti, char** argomenti)
         sequenza (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argomenti[2])));
         return 0;
     }
+    if (quanti > 1 && std::strcmp (argomenti[1], "--ritmo") == 0)
+    {
+        ritmo();
+        ritmoRidimensionando();
+        diagnosiRitmo();
+        return 0;
+    }
     if (quanti > 1 && std::strcmp (argomenti[1], "--costi") == 0)
     {
         dettaglio();
@@ -1550,6 +1696,8 @@ int main (int quanti, char** argomenti)
     attrattore();
     preset();
     stato();
+    ritmo();
+    ritmoRidimensionando();
     prestazioni();
     std::printf ("\nESITO: %s (%d su %d)\n", fallite == 0 ? "TUTTE SUPERATE" : "CI SONO PROVE FALLITE", superate, superate + fallite);
     return fallite == 0 ? 0 : 1;

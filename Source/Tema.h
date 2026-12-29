@@ -103,8 +103,8 @@ constexpr float dbFondo = -(96.0f - zero) / puntiPerDb;      // bordo basso di g
 class Sfondo
 {
 public:
-    /** Ricalcola solo se serve. larghi e alti in pixel veri. */
-    void prepara (int larghi, int alti, float scala);
+    /** Ricalcola solo se serve; vero = ricalcolato adesso. larghi e alti in pixel veri. */
+    bool prepara (int larghi, int alti, float scala);
     /** Pixel da LEGGERE: sempre RGB a 3 byte, su ogni sistema. */
     const juce::Image& immagine() const noexcept { return img; }
     /** La stessa immagine da DISEGNARE. Su Mac e' una copia nel formato del sistema (4 byte per pixel). */

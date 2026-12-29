@@ -4,6 +4,7 @@
 //  PluginEditor.h : la finestra. Mette insieme sfondo, controlli e viste, e decide quando ridisegnare.
 //==============================================================================
 #include "MenuPreset.h"
+#include "Ritmo.h"
 #include "Viste.h"
 
 namespace hypnosis
@@ -37,7 +38,10 @@ public:
 
     /** Un quadro d'animazione. Lo chiama lo schermo; "adesso" in secondi. */
     void fotogramma (double adesso);
-    int getQuadriAlSecondo() const noexcept { return quadri; }
+    int getQuadriAlSecondo() const noexcept { return ritmo.getQuadri(); }
+   #if HYPNOSIS_PROVE_GRAFICA
+    std::vector<double>* registroCosti = nullptr;      // solo per le prove: i costi consegnati al ritmo
+   #endif
 
     //--- Finestra
     HypnosisCoreProcessor& motore() override        { return processore; }
@@ -50,7 +54,6 @@ public:
     juce::String getScrittaBpm() const              { return bpmNumero + (conSync ? " BPM  DAW SYNC" : " BPM  NO SYNC"); }
 
 private:
-    void regolaVelocita (double costoMs);
     void chiudiCampo (bool conferma);
 
     HypnosisCoreProcessor& processore;
@@ -86,10 +89,11 @@ private:
 
     juce::VBlankAttachment schermo;
     juce::ComponentPeer* peerVisto = nullptr;
-    double ultimoQuadro = 0.0, senzaDati = 1.0, costoMedio = 0.0;
+    double ultimoQuadro = 0.0, senzaDati = 1.0;
     juce::int64 inizioPaint = 0;
     double costoPaint = 0.0;
-    int quadri = 60, quadriLenti = 0, quadriLeggeri = 0;
+    bool ricostruito = false;                        // dall'ultimo quadro lo sfondo e' stato rifatto (apertura, grandezza o schermo nuovi)
+    Ritmo ritmo;
     float riduzione = 0.0f;
     bool pronta = false;
 
