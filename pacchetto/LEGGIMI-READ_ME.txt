@@ -1,9 +1,10 @@
-HYPNOSIS CORE per macOS / for macOS - VOLT MACHYNE
-==================================================
+HYPNOSIS CORE per macOS / for macOS (beta) - VOLT MACHYNE
+=========================================================
 
 ITALIANO
 --------
 Requisiti: @REQUISITI_IT@
+Versione beta: controllata in automatico, non ancora provata in Ableton Live e Logic Pro.
 
 QUESTA VERSIONE NON E' FIRMATA CON UN CERTIFICATO APPLE E NON E' AUTENTICATA (NOTARIZZATA) DA APPLE.
 Ha solo una firma "ad-hoc", che non dice chi l'ha creata. Per questo macOS al primo avvio la blocca.
@@ -38,6 +39,7 @@ Disinstallazione: togli i file copiati. I preset personali sono in
 ENGLISH
 -------
 Requirements: @REQUISITI_EN@
+Beta version: checked automatically, not tested in Ableton Live or Logic Pro yet.
 
 THIS BUILD IS NOT SIGNED WITH AN APPLE CERTIFICATE AND IS NOT NOTARISED BY APPLE.
 It only has an "ad-hoc" signature, which does not identify who made it, so macOS blocks it the first

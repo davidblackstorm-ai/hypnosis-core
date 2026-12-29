@@ -19,6 +19,9 @@ struct Finestra
     virtual void menuParametro (juce::RangedAudioParameter&, juce::Component&, juce::Point<int>) = 0;
     /** Apre un campo di testo sopra "area" (punti di progetto); "fatto" riceve cio' che e' stato confermato. */
     virtual void scriviValore (juce::Component&, tema::Rett area, const juce::String& testo, std::function<void (const juce::String&)> fatto) = 0;
+    /** Da chiamare aprendo e chiudendo un menu o un riquadro: vedi Tastiera.h. */
+    virtual void prendiTastiera() = 0;
+    virtual void rendiTastiera() = 0;
 };
 
 /** Pezzo della finestra che si disegna in punti di progetto, sempre alle stesse coordinate dello sfondo. */

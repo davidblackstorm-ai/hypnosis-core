@@ -303,6 +303,8 @@ void BarraPreset::mouseExit (const juce::MouseEvent&)
 }
 bool BarraPreset::keyPressed (const juce::KeyPress& t)
 {
+    if (isCurrentlyBlockedByAnotherModalComponent())  // JUCE passa qui le frecce orizzontali del menu aperto: il preset non deve cambiare sotto
+        return false;
     const auto e = [&t] (int c) { return t.getKeyCode() == c; };
     if (e (juce::KeyPress::returnKey) || e (juce::KeyPress::spaceKey))      apriMenu();
     else if (e (juce::KeyPress::leftKey) || e (juce::KeyPress::upKey))      passo (-1);
@@ -371,6 +373,7 @@ void BarraPreset::apriMenu()
     juce::Component::SafePointer<BarraPreset> io (this);
     const int largo = juce::roundToInt (static_cast<float> (getWidth()));
     menuAperto = true;
+    finestra.prendiTastiera();
     creaMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withParentComponent (getParentComponent()).withMinimumWidth (largo).withMaximumNumColumns (1),
                               [io] (int r)
                               {
@@ -378,6 +381,7 @@ void BarraPreset::apriMenu()
                                       return;
                                   io->menuAperto = false;
                                   io->voceVista = nullptr;
+                                  io->finestra.rendiTastiera();
                                   if (r > 0)
                                       io->esegui (r);
                               });
@@ -470,6 +474,7 @@ void BarraPreset::chiedi (Riquadro::Contenuto c, std::function<void (bool, const
     riquadro = std::move (nuovo);
     if (vecchio != nullptr)
         juce::MessageManager::callAsync ([v = std::shared_ptr<Riquadro> (std::move (vecchio))] {});
+    finestra.prendiTastiera();
     padre->addChildComponent (*riquadro);
     riquadro->posiziona();
     riquadro->toFront (false);                        // la tastiera la prende da solo il campo del nome (o il pulsante)
@@ -478,7 +483,10 @@ void BarraPreset::chiedi (Riquadro::Contenuto c, std::function<void (bool, const
 void BarraPreset::handleAsyncUpdate()
 {
     if (riquadro != nullptr && ! riquadro->isVisible())
+    {
         riquadro.reset();
+        finestra.rendiTastiera();
+    }
 }
 void BarraPreset::posizionaRiquadro()
 {

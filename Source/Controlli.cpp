@@ -212,6 +212,8 @@ void Continuo::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheel
 }
 bool Continuo::keyPressed (const juce::KeyPress& t)
 {
+    if (isCurrentlyBlockedByAnotherModalComponent())  // frecce orizzontali di un menu aperto: vedi BarraPreset
+        return false;
     const float passo = t.getModifiers().isShiftDown() ? 0.001f : 0.01f;
     const auto e = [&t] (int codice) { return t.getKeyCode() == codice; };
     if (e (juce::KeyPress::upKey) || e (juce::KeyPress::rightKey))        imposta01 (valore01() + passo);
@@ -575,8 +577,15 @@ juce::PopupMenu SceltaChiave::creaMenu() const
 void SceltaChiave::apriMenu()
 {
     juce::Component::SafePointer<SceltaChiave> io (this);
-    creaMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withParentComponent (getParentComponent()),
-                              [io] (int r) { if (io != nullptr && r > 0) io->scegli (r - 1); });
+    finestra.prendiTastiera();
+    creaMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withParentComponent (getParentComponent()), [io] (int r)
+    {
+        if (io == nullptr)
+            return;
+        io->finestra.rendiTastiera();
+        if (r > 0)
+            io->scegli (r - 1);
+    });
 }
 void SceltaChiave::setSegnale (bool s)
 {
@@ -593,6 +602,8 @@ void SceltaChiave::mouseUp (const juce::MouseEvent& e)
 }
 bool SceltaChiave::keyPressed (const juce::KeyPress& t)
 {
+    if (isCurrentlyBlockedByAnotherModalComponent())  // frecce orizzontali di un menu aperto: vedi BarraPreset
+        return false;
     const auto e = [&t] (int c) { return t.getKeyCode() == c; };
     if (eConferma (t))                                                    apriMenu();
     else if (e (juce::KeyPress::upKey) || e (juce::KeyPress::leftKey))    scegli (juce::jmax (0, scelta() - 1));

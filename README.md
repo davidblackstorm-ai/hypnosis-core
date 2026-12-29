@@ -8,6 +8,11 @@ VST3, AU and standalone for macOS. Zero reported latency, no network access, no 
 
 Signal path: input → Hypnotic Engine → Rumble Shaper → Tension → Output → A/B.
 
+## Status
+
+- **Windows:** tested in Ableton Live 12.4: sound, sidechain, project BPM, A/B, automation, saving.
+- **macOS: beta.** It is built and checked automatically, but it has not been tested in Ableton Live or Logic Pro yet.
+
 ## Controls
 
 | Control | What it does |
@@ -47,7 +52,7 @@ HYPNOSIS CORE in the box below, and switch MIDI on in the plugin.
 **Windows 10/11, 64 bit.** If the release page offers an installer, run it. If you build the plugin
 yourself, copy the whole `HYPNOSIS CORE.vst3` folder to `C:\Program Files\Common Files\VST3` and rescan.
 
-**macOS.** Intel with macOS 10.13 or later, Apple Silicon with macOS 11 or later. Copy
+**macOS (beta).** Intel with macOS 10.13 or later, Apple Silicon with macOS 11 or later. Copy
 `HYPNOSIS CORE.vst3` to `~/Library/Audio/Plug-Ins/VST3` and `HYPNOSIS CORE.component` to
 `~/Library/Audio/Plug-Ins/Components`.
 

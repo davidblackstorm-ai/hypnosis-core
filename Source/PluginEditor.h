@@ -5,6 +5,7 @@
 //==============================================================================
 #include "MenuPreset.h"
 #include "Ritmo.h"
+#include "Tastiera.h"
 #include "Viste.h"
 
 namespace hypnosis
@@ -52,6 +53,9 @@ public:
     void menuParametro (juce::RangedAudioParameter&, juce::Component&, juce::Point<int>) override;
     void scriviValore (juce::Component&, tema::Rett, const juce::String&, std::function<void (const juce::String&)>) override;
 
+    void prendiTastiera() override                  { tastiera.prendi(); }
+    void rendiTastiera() override                   { tastiera.rendi(); }
+
     juce::String getScrittaBpm() const              { return bpmNumero + (conSync ? " BPM  DAW SYNC" : " BPM  NO SYNC"); }
 
 private:
@@ -84,6 +88,7 @@ private:
     Correlazione correlazione;
     juce::TooltipWindow suggerimenti;
 
+    Tastiera tastiera { *this };
     std::unique_ptr<CampoValore> campo;
     std::function<void (const juce::String&)> campoFatto;
     tema::Rett campoArea;

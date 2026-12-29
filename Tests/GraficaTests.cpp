@@ -14,6 +14,12 @@
 #include <map>
 #include <optional>
 #include <set>
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+#endif
 
 #if JUCE_WINDOWS
  #define NOMINMAX
@@ -21,6 +27,8 @@
  #include <psapi.h>
 #elif JUCE_MAC
  #include <mach/mach.h>
+ #include <objc/message.h>
+ #include <objc/runtime.h>
 #endif
 
 namespace
@@ -1250,6 +1258,304 @@ juce::Component* menuAperto (juce::Component& ed, int n)
     return nullptr;
 }
 
+#if JUCE_WINDOWS
+/** Un programma ospite come Live: finestra nativa estranea a JUCE, mai mostrata, con un pezzo suo che ha il fuoco e l'editor del plugin come figlio.
+    I tasti si consegnano a chi ha il fuoco nativo, come fa Windows. */
+struct Ospite
+{
+    static LRESULT CALLBACK riceve (HWND h, UINT m, WPARAM w, LPARAM l)
+    {
+        if (m == WM_KEYDOWN)
+        {
+            ++tasti();
+            ultimo() = static_cast<int> (w);
+        }
+        return DefWindowProcW (h, m, w, l);
+    }
+    static int& tasti()  { static int n = 0; return n; }
+    static int& ultimo() { static int n = 0; return n; }
+
+    Ospite()
+    {
+        WNDCLASSW c {};
+        c.lpfnWndProc = riceve;
+        c.hInstance = GetModuleHandleW (nullptr);
+        c.lpszClassName = L"HypnosisProvaOspite";
+        RegisterClassW (&c);
+        radice = CreateWindowExW (0, c.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 1400, 800, nullptr, nullptr, c.hInstance, nullptr);
+        suo = CreateWindowExW (0, c.lpszClassName, L"", WS_CHILD | WS_VISIBLE, 1300, 0, 50, 50, radice, nullptr, c.hInstance, nullptr);
+        altro = CreateWindowExW (0, c.lpszClassName, L"", WS_CHILD | WS_VISIBLE, 1300, 60, 50, 50, radice, nullptr, c.hInstance, nullptr);
+        SetFocus (suo);
+        prima = GetFocus() == suo;
+        apri();
+    }
+    ~Ospite()
+    {
+        chiudi();
+        DestroyWindow (radice);
+        UnregisterClassW (L"HypnosisProvaOspite", GetModuleHandleW (nullptr));
+    }
+    void apri()
+    {
+        ed.reset (dynamic_cast<HypnosisCoreEditor*> (p.createEditor()));
+        ed->setSize (1232, 634);
+        cornice = std::make_unique<juce::Component>();
+        cornice->setSize (1232, 634);
+        cornice->addAndMakeVisible (*ed);
+        cornice->setVisible (true);
+        cornice->addToDesktop (0, radice);
+        nostra = static_cast<HWND> (cornice->getPeer()->getNativeHandle());
+    }
+    void chiudi()
+    {
+        ed.reset();
+        cornice.reset();
+        gira (30);
+    }
+    template <typename T> T* vista() { for (auto* c : ed->getChildren()) if (auto* v = dynamic_cast<T*> (c)) return v; return nullptr; }
+    void clic (Punto c, bool destro = false)
+    {
+        // Con la finestra nascosta Windows non sa quale pezzo c'e' sotto il mouse: il clic si consegna al controllo.
+        // Il percorso completo del mouse in JUCE e' nella prova tastieraDeiMenu.
+        SendMessageW (nostra, WM_MOUSEACTIVATE, reinterpret_cast<WPARAM> (radice), MAKELPARAM (HTCLIENT, destro ? WM_RBUTTONDOWN : WM_LBUTTONDOWN));
+        auto* sotto = ed->getComponentAt ((c * ed->scala()).roundToInt());
+        const auto ora = juce::Time::getCurrentTime();
+        const juce::ModifierKeys bottone (destro ? juce::ModifierKeys::rightButtonModifier : juce::ModifierKeys::leftButtonModifier);
+        const auto dove = sotto->getLocalPoint (ed.get(), c * ed->scala());
+        const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), dove, bottone, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, sotto, sotto, ora, dove, ora, 1, false);
+        sotto->mouseDown (e);
+        sotto->mouseUp (e);
+    }
+    void premi (int tasto)
+    {
+        if (const HWND f = GetFocus())
+            PostMessageW (f, WM_KEYDOWN, static_cast<WPARAM> (tasto), static_cast<LPARAM> (MapVirtualKeyW (static_cast<UINT> (tasto), 0)) << 16 | 1);
+        MSG m;
+        while (PeekMessageW (&m, nullptr, WM_KEYFIRST, WM_KEYLAST, PM_REMOVE))
+        {
+            TranslateMessage (&m);
+            DispatchMessageW (&m);
+        }
+    }
+    bool spazioAllHost() { const int n = tasti(); premi (VK_SPACE); return tasti() == n + 1 && ultimo() == VK_SPACE; }
+    int menuVisibili() const
+    {
+        int n = 0;
+        for (auto* c : ed->getChildren())
+            n += dynamic_cast<Pezzo*> (c) == nullptr && dynamic_cast<juce::TooltipWindow*> (c) == nullptr && dynamic_cast<juce::ResizableCornerComponent*> (c) == nullptr && c->isVisible() && c->getNumChildComponents() > 0 ? 1 : 0;
+        return n;
+    }
+
+    HypnosisCoreProcessor p { cartellaProva() };
+    HWND radice = nullptr, suo = nullptr, altro = nullptr, nostra = nullptr;
+    std::unique_ptr<juce::Component> cornice;
+    std::unique_ptr<HypnosisCoreEditor> ed;
+    bool prima = false;
+};
+
+/** Menu, riquadri e campi dentro un ospite: i tasti arrivano finche' servono, poi il fuoco torna a chi l'aveva (E034). */
+void tastieraInOspite()
+{
+    titolo ("TASTIERA dentro un programma ospite: editor figlio di una finestra estranea che ha il fuoco");
+    Ospite o;
+    prova (o.prima && GetFocus() == o.suo && ! IsWindowVisible (o.radice), "aprendo la finestra del plugin il fuoco resta all'ospite; niente sullo schermo");
+    const Punto barra { 638.0f, 33.0f }, chiave { 1137.0f, 427.0f }, manopola { 615.3f, 305.5f };
+    struct Caso { const char* nome; Punto dove; bool destro; };
+    for (const auto& c : { Caso { "preset", barra, false }, Caso { "SC AUTO", chiave, false }, Caso { "tasto destro", manopola, true } })
+    {
+        SetFocus (o.suo);
+        o.clic (c.dove, c.destro);
+        const bool aperto = o.menuVisibili() == 1, preso = GetFocus() == o.nostra;
+        const int n = Ospite::tasti();
+        o.premi (VK_DOWN);
+        const bool freccia = Ospite::tasti() == n;
+        o.premi (VK_ESCAPE);
+        const bool chiuso = o.menuVisibili() == 0 && Ospite::tasti() == n;
+        juce::PopupMenu::dismissAllActiveMenus();
+        gira (30);
+        const bool reso = GetFocus() == o.suo, spazio = o.spazioAllHost();
+        prova (aperto && preso && freccia && chiuso && reso && spazio, "menu %s aperto col mouse (%d): fuoco preso (%d), freccia al menu (%d), Esc lo chiude (%d); poi fuoco reso (%d) e spazio all'ospite (%d)",
+               c.nome, aperto ? 1 : 0, preso ? 1 : 0, freccia ? 1 : 0, chiuso ? 1 : 0, reso ? 1 : 0, spazio ? 1 : 0);
+    }
+    auto& preset = o.p.presets;
+    const auto finisci = [] { juce::PopupMenu::dismissAllActiveMenus(); gira (30); };
+    {
+        // Secondo banco, terza voce, Invio.
+        SetFocus (o.suo);
+        preset.loadPreset (0);
+        o.clic (barra);
+        o.premi (VK_LEFT);                                 // con il menu aperto non deve cambiare preset sotto
+        const int ferma = preset.getCurrentIndex();
+        for (const int t : { VK_DOWN, VK_DOWN, VK_RIGHT, VK_DOWN, VK_DOWN, VK_RETURN }) o.premi (t);
+        gira (30);
+        const int atteso = preset.getPresetsInBank (preset.getBanks()[1])[2], avuto = preset.getCurrentIndex();
+        finisci();
+        prova (ferma == 0 && avuto == atteso && GetFocus() == o.suo && o.spazioAllHost(), "preset scelto con frecce e Invio: %d (atteso %d), freccia sinistra innocua (%d); fuoco reso", avuto, atteso, ferma);
+    }
+    {
+        SetFocus (o.suo);
+        preset.loadPreset (0);
+        o.clic (chiave);
+        for (const int t : { VK_DOWN, VK_DOWN, VK_RETURN }) o.premi (t);
+        gira (30);
+        const int v = juce::roundToInt (o.p.apvts.getRawParameterValue ("scSource")->load());
+        finisci();
+        prova (v == 1 && GetFocus() == o.suo && o.spazioAllHost(), "chiave scelta con frecce e Invio: %d (attesa 1); fuoco reso", v);
+    }
+    {
+        // Dal menu a "Save As...": il campo del nome prende la tastiera, alla chiusura torna all'ospite.
+        SetFocus (o.suo);
+        o.clic (barra);
+        for (const int t : { VK_UP, VK_UP, VK_UP, VK_RETURN }) o.premi (t);
+        gira (30);
+        auto* q = o.vista<BarraPreset>()->getRiquadro();
+        const bool aperto = q != nullptr && q->isVisible() && GetFocus() == o.nostra;
+        finisci();
+        o.premi (VK_ESCAPE);
+        gira (30);
+        const bool chiuso = o.vista<BarraPreset>()->getRiquadro() == nullptr;
+        if (! chiuso) { q->chiudi (false); gira (30); }
+        prova (aperto && chiuso && GetFocus() == o.suo && o.spazioAllHost(), "Save As dal menu: riquadro con la tastiera (%d), Esc lo chiude (%d); fuoco reso (%d)", aperto ? 1 : 0, chiuso ? 1 : 0, GetFocus() == o.suo ? 1 : 0);
+    }
+    {
+        SetFocus (o.suo);
+        o.clic ({ 615.3f, 445.0f });
+        const bool preso = GetFocus() == o.nostra;
+        for (const int t : { 0x34, 0x32, VK_RETURN }) o.premi (t);
+        gira (30);
+        const double v = static_cast<double> (o.p.apvts.getRawParameterValue ("tension")->load());
+        prova (preso && std::abs (v - 0.42) < 0.002 && GetFocus() == o.suo && o.spazioAllHost(), "valore scritto a mano (%.2f, atteso 0.42) e Invio: fuoco reso (%d)", v, GetFocus() == o.suo ? 1 : 0);
+    }
+    {
+        // Mentre il menu e' aperto l'utente va altrove nell'ospite: nessun furto alla chiusura.
+        SetFocus (o.suo);
+        o.clic (barra);
+        const bool preso = GetFocus() == o.nostra;
+        SetFocus (o.altro);
+        finisci();
+        prova (preso && GetFocus() == o.altro, "fuoco spostato dall'utente a menu aperto: resta dove l'ha messo (%d)", GetFocus() == o.altro ? 1 : 0);
+    }
+    {
+        // Fuoco nella finestra principale della DAW, separata da quella del plugin; poi in nessuna.
+        const HWND principale = CreateWindowExW (0, L"HypnosisProvaOspite", L"", WS_OVERLAPPEDWINDOW, 0, 0, 200, 200, nullptr, nullptr, GetModuleHandleW (nullptr), nullptr);
+        SetFocus (principale);
+        o.clic (barra);
+        const bool preso = GetFocus() == o.nostra;
+        o.premi (VK_ESCAPE);
+        finisci();
+        const bool reso = GetFocus() == principale && o.spazioAllHost();
+        SetFocus (nullptr);
+        o.clic (barra);
+        const bool preso2 = GetFocus() == o.nostra;
+        o.premi (VK_ESCAPE);
+        finisci();
+        const bool cornice = GetFocus() == o.radice && o.spazioAllHost();
+        DestroyWindow (principale);
+        prova (preso && reso && preso2 && cornice, "fuoco nella finestra principale separata: reso a lei (%d); se non l'aveva nessuno, alla cornice della DAW (%d)", reso ? 1 : 0, cornice ? 1 : 0);
+    }
+    {
+        // Chi lavora con la tastiera nel plugin ci resta.
+        SetFocus (o.suo);
+        o.vista<BarraPreset>()->grabKeyboardFocus();
+        o.premi (VK_RETURN);
+        const bool aperto = o.menuVisibili() == 1;
+        o.premi (VK_ESCAPE);
+        gira (30);
+        finisci();
+        prova (aperto && GetFocus() == o.nostra && o.vista<BarraPreset>()->hasKeyboardFocus (false), "menu aperto con la tastiera dal plugin: alla chiusura il fuoco resta sulla barra dei preset");
+    }
+    {
+        // Finestra del plugin chiusa con il menu ancora aperto.
+        SetFocus (o.suo);
+        o.clic (barra);
+        const bool preso = GetFocus() == o.nostra;
+        o.chiudi();
+        const bool reso = GetFocus() == o.suo;
+        finisci();
+        o.apri();
+        prova (preso && reso && GetFocus() == o.suo, "finestra chiusa a menu aperto: fuoco reso (%d); riaperta, non lo ruba", reso ? 1 : 0);
+    }
+}
+#elif JUCE_MAC
+/** Un ospite come Live o Logic: finestra nativa mai mostrata, con una vista sua che ha il fuoco e la vista del plugin come figlia. */
+struct Ospite
+{
+    template <typename Risposta, typename... Dati>
+    static Risposta manda (id a, const char* messaggio, Dati... dati)
+    {
+        return reinterpret_cast<Risposta (*) (id, SEL, Dati...)> (objc_msgSend) (a, sel_registerName (messaggio), dati...);
+    }
+    static id vista (const juce::Component& c) { return static_cast<id> (c.getWindowHandle()); }
+
+    Ospite()
+    {
+        ed.reset (dynamic_cast<HypnosisCoreEditor*> (p.createEditor()));
+        ed->setSize (1232, 634);
+        radice.setSize (1400, 700);
+        radice.addToDesktop (0);                           // invisibile: niente sullo schermo e nessun fuoco preso da sola
+        suo.setSize (50, 50);
+        suo.setVisible (true);
+        suo.addToDesktop (0, vista (radice));
+        cornice.setSize (1232, 634);
+        cornice.addAndMakeVisible (*ed);
+        cornice.setVisible (true);
+        cornice.addToDesktop (0, vista (radice));
+        manda<BOOL> (finestra(), "makeFirstResponder:", vista (suo));
+    }
+    id finestra() const       { return manda<id> (vista (radice), "window"); }
+    id chiHaIlFuoco() const   { return manda<id> (finestra(), "firstResponder"); }
+
+    HypnosisCoreProcessor p { cartellaProva() };
+    juce::Component radice, suo, cornice;                  // l'editor si distrugge prima della cornice, la radice per ultima
+    std::unique_ptr<HypnosisCoreEditor> ed;
+};
+
+/** Il ramo Mac di Tastiera.cpp con viste vere: aprendo un menu il fuoco passa al plugin, chiudendolo torna alla vista dell'ospite (E034). */
+void tastieraInOspite()
+{
+    titolo ("TASTIERA dentro un programma ospite: vista del plugin in una finestra che ha gia' il fuoco altrove");
+    Ospite o;
+    const bool prima = o.chiHaIlFuoco() == Ospite::vista (o.suo);
+    const Punto dove = Punto { 1137.0f, 427.0f } * o.ed->scala();
+    auto* sotto = o.ed->getComponentAt (dove.roundToInt());
+    const auto qui = sotto->getLocalPoint (o.ed.get(), dove);
+    const auto ora = juce::Time::getCurrentTime();
+    const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), qui, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier),
+                              0.0f, 0.0f, 0.0f, 0.0f, 0.0f, sotto, sotto, ora, qui, ora, 1, false);
+    sotto->mouseDown (e);
+    sotto->mouseUp (e);
+    const bool preso = o.chiHaIlFuoco() == Ospite::vista (o.cornice);
+    juce::PopupMenu::dismissAllActiveMenus();
+    gira (30);
+    const bool reso = o.chiHaIlFuoco() == Ospite::vista (o.suo);
+    prova (prima && preso && reso, "menu SC AUTO: fuoco all'ospite (%d), a menu aperto al plugin (%d), poi reso alla vista che l'aveva (%d)", prima ? 1 : 0, preso ? 1 : 0, reso ? 1 : 0);
+}
+#else
+void tastieraInOspite() {}
+#endif
+
+/** Come sopra senza finestre vere, su ogni sistema: chi apre col mouse chiede la tastiera, chi chiude la lascia (E034). */
+void tastieraDeiMenu()
+{
+    titolo ("TASTIERA dei menu aperti col mouse");
+    struct Caso { const char* nome; Punto dove; bool destro; };
+    for (const auto& c : { Caso { "preset", { 638.0f, 33.0f }, false }, Caso { "SC AUTO", { 1137.0f, 427.0f }, false }, Caso { "tasto destro", { 615.3f, 305.5f }, true } })
+    {
+        Scena s;
+        juce::Component::unfocusAllComponents();
+        s.lastra().fuoco = false;
+        const auto dentro = [&s] { const auto* f = juce::Component::getCurrentlyFocusedComponent(); return f != nullptr && s.ed->isParentOf (f); };
+        const bool prima = dentro();
+        s.clic (c.dove, c.destro);
+        const bool durante = s.lastra().fuoco && dentro();
+        s.tasto (juce::KeyPress::escapeKey);
+        juce::PopupMenu::dismissAllActiveMenus();
+        gira (30);
+        const bool dopo = dentro();
+        prova (! prima && durante && ! dopo, "menu %s: tastiera prima %d, a menu aperto %d, dopo %d", c.nome, prima ? 1 : 0, durante ? 1 : 0, dopo ? 1 : 0);
+    }
+}
+
 /** Schermi piccoli, scalati, piu' di uno o nessuno: la finestra ci sta intera, risponde all'host, ricorda la grandezza, e il menu si percorre tutto (E032). */
 void schermiPiccoli()
 {
@@ -1860,6 +2166,12 @@ int main (int quanti, char** argomenti)
         dettaglio();
         return 0;
     }
+    if (quanti > 1 && std::strcmp (argomenti[1], "--tastiera") == 0)
+    {
+        tastieraDeiMenu();
+        tastieraInOspite();
+        return 0;
+    }
     std::optional<SchermiFinti> piccolo;               // "--schermo-piccolo": tutta la suite come su una macchina con schermo 1024 x 768 (E032)
     if (quanti > 1 && std::strcmp (argomenti[1], "--schermo-piccolo") == 0)
         piccolo.emplace (std::initializer_list<SchermiFinti::Uno> { { 1024, 665, 1.0 } });
@@ -1875,6 +2187,8 @@ int main (int quanti, char** argomenti)
     preset();
     stato();
     schermiPiccoli();
+    tastieraDeiMenu();
+    tastieraInOspite();
     ritmo();
     ritmoRidimensionando();
     prestazioni();

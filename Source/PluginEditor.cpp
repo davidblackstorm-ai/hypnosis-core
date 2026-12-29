@@ -91,6 +91,7 @@ HypnosisCoreEditor::HypnosisCoreEditor (HypnosisCoreProcessor& p)
         controlli.push_back (std::move (v));
     }
 
+    addAndMakeVisible (tastiera);
     addAndMakeVisible (tempo);
     addAndMakeVisible (barra);
     for (auto& c : controlli)
@@ -125,6 +126,7 @@ HypnosisCoreEditor::HypnosisCoreEditor (HypnosisCoreProcessor& p)
 HypnosisCoreEditor::~HypnosisCoreEditor()
 {
     processore.setVisualsActive (false);
+    tastiera.rendi();
     campo.reset();
     setLookAndFeel (nullptr);
 }
@@ -261,7 +263,15 @@ void HypnosisCoreEditor::menuParametro (juce::RangedAudioParameter& p, juce::Com
     juce::PopupMenu m;
     m.addItem (1, "Reset to default");
     juce::Component::SafePointer<Controllo> io (dynamic_cast<Controllo*> (&c));
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&c).withParentComponent (this), [io] (int r) { if (io != nullptr && r == 1) io->tornaIniziale(); });
+    juce::Component::SafePointer<HypnosisCoreEditor> ed (this);
+    prendiTastiera();
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&c).withParentComponent (this), [io, ed] (int r)
+    {
+        if (ed != nullptr)
+            ed->rendiTastiera();
+        if (io != nullptr && r == 1)
+            io->tornaIniziale();
+    });
 }
 
 void HypnosisCoreEditor::scriviValore (juce::Component&, Rett area, const juce::String& testo, std::function<void (const juce::String&)> fatto)
@@ -283,6 +293,7 @@ void HypnosisCoreEditor::scriviValore (juce::Component&, Rett area, const juce::
     campo->onReturnKey = [this] { chiudiCampo (true); };
     campo->annulla = [this] { chiudiCampo (false); };
     campo->onFocusLost = [this] { chiudiCampo (true); };
+    prendiTastiera();
     addAndMakeVisible (*campo);
     campo->grabKeyboardFocus();
     campo->selectAll();
@@ -295,11 +306,14 @@ void HypnosisCoreEditor::chiudiCampo (bool conferma)
     std::shared_ptr<CampoValore> vecchio (std::move (campo));
     const auto f = std::exchange (campoFatto, nullptr);
     vecchio->onFocusLost = nullptr;
+    if (auto* ora = juce::Component::getCurrentlyFocusedComponent(); ora != nullptr && ora != vecchio.get() && isParentOf (ora))
+        tastiera.tieni();                             // chiuso con Tab: si continua nel plugin
     const auto t = vecchio->getText();
     vecchio->setVisible (false);
     vecchio->setLookAndFeel (&juce::LookAndFeel::getDefaultLookAndFeel());
     removeChildComponent (vecchio.get());
     juce::MessageManager::callAsync ([vecchio] {});
+    rendiTastiera();
     if (conferma && f != nullptr)
         f (t);
 }

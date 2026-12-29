@@ -9,6 +9,12 @@ nessun account.
 
 Percorso del suono: ingresso → Hypnotic Engine → Rumble Shaper → Tension → Output → A/B.
 
+## Stato
+
+- **Windows:** provato in Ableton Live 12.4: suono, sidechain, BPM del progetto, A/B, automazione, salvataggio.
+- **macOS: beta.** È compilato e controllato in automatico, ma non è ancora stato provato in Ableton Live né in
+  Logic Pro.
+
 ## Comandi
 
 | Comando | Che cosa fa |
@@ -48,7 +54,7 @@ HYPNOSIS CORE nella casella sotto e accendi MIDI nel plugin.
 **Windows 10/11, 64 bit.** Se la pagina delle versioni offre un installer, avvialo. Se compili da solo, copia
 tutta la cartella `HYPNOSIS CORE.vst3` in `C:\Program Files\Common Files\VST3` e ripeti la ricerca dei plugin.
 
-**macOS.** Intel con macOS 10.13 o successivo, Apple Silicon con macOS 11 o successivo. Copia
+**macOS (beta).** Intel con macOS 10.13 o successivo, Apple Silicon con macOS 11 o successivo. Copia
 `HYPNOSIS CORE.vst3` in `~/Library/Audio/Plug-Ins/VST3` e `HYPNOSIS CORE.component` in
 `~/Library/Audio/Plug-Ins/Components`.
 
